@@ -855,7 +855,6 @@ fun PlaylistGridCard(
                     scaleY = scale
                     alpha = hiddenAlpha
                 }.clip(MaterialTheme.shapes.extraLarge)
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = null,

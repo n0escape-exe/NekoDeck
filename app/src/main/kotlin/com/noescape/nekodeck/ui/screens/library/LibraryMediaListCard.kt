@@ -73,22 +73,20 @@ fun LibraryMediaListCard(
             label = "LibraryMediaListCardScale",
         )
 
-    val cardShape = MaterialTheme.shapes.large
+    val thumbSize = if (additionalAction == null) 58.dp else 48.dp
+    Column(modifier = modifier.fillMaxWidth().graphicsLayer { alpha = contentAlpha }) {
     Row(
         modifier =
-            modifier
+            Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                    alpha = contentAlpha
-                }.clip(cardShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .clickable(
+                }.clickable(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick,
-                ).padding(12.dp),
+                ).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ItemThumbnail(
@@ -98,7 +96,7 @@ fun LibraryMediaListCard(
             shape = RoundedCornerShape(14.dp),
             contentScale = ContentScale.Crop,
             showPlaceholder = true,
-            modifier = Modifier.size(if (additionalAction == null) 58.dp else 48.dp),
+            modifier = Modifier.size(thumbSize),
         )
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -140,7 +138,7 @@ fun LibraryMediaListCard(
             onClick = onPlay,
             colors =
                 IconButtonDefaults.iconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
+                    containerColor = Color.Transparent,
                     contentColor = MaterialTheme.colorScheme.primary,
                 ),
             modifier = Modifier.size(36.dp),
@@ -165,5 +163,11 @@ fun LibraryMediaListCard(
         }
 
         additionalAction?.invoke(this)
+    }
+    androidx.compose.material3.HorizontalDivider(
+        modifier = Modifier.padding(start = 16.dp + thumbSize + 12.dp),
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+    )
     }
 }

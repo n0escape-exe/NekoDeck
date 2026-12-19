@@ -31,10 +31,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
@@ -65,7 +62,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
@@ -91,9 +87,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -101,8 +95,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
+import com.noescape.nekodeck.ui.component.heartPop
 import com.noescape.nekodeck.ui.component.LocalMenuState
 import com.noescape.nekodeck.ui.component.NekoDeckContinuousShape
+import com.noescape.nekodeck.ui.component.contourGlow
 import com.noescape.nekodeck.ui.component.fadingMarquee
 import com.noescape.nekodeck.ui.component.nekodeckGlassRim
 import androidx.compose.runtime.rememberCoroutineScope
@@ -139,9 +135,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
@@ -174,8 +167,6 @@ import com.noescape.nekodeck.constants.PlayerBackgroundStyle
 import com.noescape.nekodeck.constants.PlayerDesignStyle
 import com.noescape.nekodeck.constants.PlayerHorizontalPadding
 import com.noescape.nekodeck.constants.SliderStyle
-import com.noescape.nekodeck.constants.SwipeSensitivityKey
-import com.noescape.nekodeck.constants.SwipeThumbnailKey
 import com.noescape.nekodeck.db.entities.FormatEntity
 import com.noescape.nekodeck.db.entities.codecLabel
 import com.noescape.nekodeck.db.entities.isDolbyAtmos
@@ -191,11 +182,10 @@ import com.noescape.nekodeck.ui.component.PlayerSliderTrack
 import com.noescape.nekodeck.ui.component.rememberControlledSliderState
 import com.noescape.nekodeck.ui.component.ResizableIconButton
 import com.noescape.nekodeck.ui.menu.PlayerMenu
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.PlayerDarkAccent
 import com.noescape.nekodeck.ui.theme.PlayerBackgroundColorUtils
 import com.noescape.nekodeck.ui.theme.PlayerSliderColors
 import com.noescape.nekodeck.ui.theme.SonoraSpacing
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import com.noescape.nekodeck.ui.utils.ShowMediaInfo
 import com.noescape.nekodeck.ui.utils.highRes
@@ -394,6 +384,7 @@ fun PlayerTopActions(
                 Box(
                     modifier =
                         Modifier
+                            .heartPop(currentSongLiked)
                             .size(42.dp)
                             .clip(favShape)
                             .background(textButtonColor)
@@ -455,6 +446,7 @@ fun PlayerTopActions(
                 Box(
                     modifier =
                         Modifier
+                            .heartPop(currentSongLiked)
                             .size(36.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { playerConnection.toggleLike() },
@@ -2091,8 +2083,8 @@ fun V8PlayerControlsContent(
     modifier: Modifier = Modifier,
     landscape: Boolean = false,
 ) {
-    val foreground = MaterialTheme.colorScheme.onSurface
-    val secondaryForeground = MaterialTheme.colorScheme.onSurfaceVariant
+    val foreground = Color.White
+    val secondaryForeground = foreground.copy(alpha = 0.72f)
     val onMenuClick =
         remember(mediaMetadata, navController, state, menuState, bottomSheetPageState) {
             {
@@ -2199,10 +2191,11 @@ fun V8PlayerControlsContent(
                 isLoading = isLoading,
                 canSkipPrevious = canSkipPrevious,
                 canSkipNext = canSkipNext,
-                foreground = MaterialTheme.colorScheme.onSurface,
+                foreground = foreground,
                 onPreviousClick = onPreviousClick,
                 onPlayPauseClick = onPlayPauseClick,
                 onNextClick = onNextClick,
+                useCircularPlayButton = true,
             )
 
             if (showVolumeBar) {
@@ -2284,6 +2277,13 @@ fun V8PlayerContent(
     val onArtistClick = titleActions.onArtistClick
     val activeSteer by playerConnection.activeSteer.collectAsState()
     var showSteerSheet by remember { mutableStateOf(false) }
+    val glassCardShape = MaterialTheme.shapes.extraLarge
+    val glassCardModifier =
+        modifier
+            .fillMaxSize()
+            .clip(glassCardShape)
+            .background(Color.White.copy(alpha = 0.07f))
+            .nekodeckGlassRim(glassCardShape, width = 1.dp, intensity = 0.35f)
 
     if (landscape) {
         V8LandscapeContent(
@@ -2306,6 +2306,8 @@ fun V8PlayerContent(
             volume = volume,
             showVolumeBar = showVolumeBar,
             currentFormat = currentFormat,
+            foreground = foreground,
+            secondaryForeground = secondaryForeground,
             onMenuClick = onMenuClick,
             onToggleLike = playerConnection::toggleLike,
             activeSteer = activeSteer,
@@ -2326,9 +2328,10 @@ fun V8PlayerContent(
             onSliderValueChange = onSliderValueChange,
             onSliderValueChangeFinished = onSliderValueChangeFinished,
             onVolumeChange = onVolumeChange,
-            modifier = modifier,
+            modifier = glassCardModifier,
             coverBoundsModifier = coverBoundsModifier,
             hideCover = hideCover,
+            isSheetExpanded = { state.isExpanded },
         )
     } else {
         V8PortraitContent(
@@ -2373,9 +2376,10 @@ fun V8PlayerContent(
             onSliderValueChange = onSliderValueChange,
             onSliderValueChangeFinished = onSliderValueChangeFinished,
             onVolumeChange = onVolumeChange,
-            modifier = modifier,
+            modifier = glassCardModifier,
             coverBoundsModifier = coverBoundsModifier,
             hideCover = hideCover,
+            isSheetExpanded = { state.isExpanded },
         )
     }
 
@@ -2432,6 +2436,7 @@ private fun V8PortraitContent(
     modifier: Modifier = Modifier,
     coverBoundsModifier: Modifier,
     hideCover: () -> Boolean,
+    isSheetExpanded: () -> Boolean,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val contentPadding = v8PlayerGutter(maxWidth)
@@ -2452,7 +2457,7 @@ private fun V8PortraitContent(
                 title = stringResource(R.string.now_playing),
                 subtitle = subtitle,
                 foreground = foreground,
-                secondaryForeground = secondaryForeground,
+                secondaryForeground = foreground.copy(alpha = 0.64f),
             )
 
             Spacer(Modifier.height(sectionGap))
@@ -2470,62 +2475,63 @@ private fun V8PortraitContent(
                     size = minOf(maxWidth, maxHeight),
                     boundsModifier = coverBoundsModifier,
                     hideCover = hideCover,
-                    onPreviousClick = onPreviousClick.takeIf { canSkipPrevious },
-                    onNextClick = onNextClick.takeIf { canSkipNext },
+                    isSheetExpanded = isSheetExpanded,
                 )
             }
 
             Spacer(Modifier.height(sectionGap))
 
-            val colors = MaterialTheme.colorScheme
-            V8StudioPanel(Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    V8MetadataActions(
-                        title = mediaMetadata.title,
-                        explicit = mediaMetadata.explicit,
-                        artists = artists,
-                        liked = currentSongLiked,
-                        foreground = colors.onSurface,
-                        onMenuClick = onMenuClick,
-                        onToggleLike = onToggleLike,
-                        activeSteer = activeSteer,
-                        onSteerClick = onSteerClick,
-                        onClearSteer = onClearSteer,
-                        onTitleClick = onTitleClick,
-                        onArtistClick = onArtistClick,
-                    )
-                    V8PlaybackProgress(
-                        sliderPosition = sliderPosition,
-                        position = position,
-                        duration = duration,
-                        currentFormat = currentFormat,
-                        foreground = colors.onSurfaceVariant,
-                        onSliderValueChange = onSliderValueChange,
-                        onSliderValueChangeFinished = onSliderValueChangeFinished,
-                    )
-                    V8TransportControls(
-                        playbackState = playbackState,
-                        isPlaying = isPlaying,
-                        isLoading = isLoading,
-                        canSkipPrevious = canSkipPrevious,
-                        canSkipNext = canSkipNext,
-                        foreground = colors.onSurface,
-                        onPreviousClick = onPreviousClick,
-                        onPlayPauseClick = onPlayPauseClick,
-                        onNextClick = onNextClick,
-                    )
-                    if (showVolumeBar) {
-                        V8VolumeControls(
-                            volume = volume,
-                            foreground = colors.onSurface,
-                            secondaryForeground = colors.onSurfaceVariant,
-                            onVolumeChange = onVolumeChange,
-                        )
-                    }
-                }
+            V8MetadataActions(
+                title = mediaMetadata.title,
+                explicit = mediaMetadata.explicit,
+                artists = artists,
+                liked = currentSongLiked,
+                foreground = foreground,
+                onMenuClick = onMenuClick,
+                onToggleLike = onToggleLike,
+                activeSteer = activeSteer,
+                onSteerClick = onSteerClick,
+                onClearSteer = onClearSteer,
+                onTitleClick = onTitleClick,
+                onArtistClick = onArtistClick,
+            )
+
+            Spacer(Modifier.height(sectionGap))
+
+            V8PlaybackProgress(
+                sliderPosition = sliderPosition,
+                position = position,
+                duration = duration,
+                currentFormat = currentFormat,
+                foreground = foreground,
+                onSliderValueChange = onSliderValueChange,
+                onSliderValueChangeFinished = onSliderValueChangeFinished,
+            )
+
+            Spacer(Modifier.height(sectionGap))
+
+            V8TransportControls(
+                playbackState = playbackState,
+                isPlaying = isPlaying,
+                isLoading = isLoading,
+                canSkipPrevious = canSkipPrevious,
+                canSkipNext = canSkipNext,
+                foreground = foreground,
+                onPreviousClick = onPreviousClick,
+                onPlayPauseClick = onPlayPauseClick,
+                onNextClick = onNextClick,
+                useCircularPlayButton = true,
+            )
+
+            if (showVolumeBar) {
+                Spacer(Modifier.height(sectionGap))
+
+                V8VolumeControls(
+                    volume = volume,
+                    foreground = foreground,
+                    secondaryForeground = secondaryForeground,
+                    onVolumeChange = onVolumeChange,
+                )
             }
 
             Spacer(Modifier.height(bottomGap))
@@ -2554,6 +2560,8 @@ private fun V8LandscapeContent(
     volume: Float,
     showVolumeBar: Boolean,
     currentFormat: FormatEntity?,
+    foreground: Color,
+    secondaryForeground: Color,
     onMenuClick: () -> Unit,
     onToggleLike: () -> Unit,
     activeSteer: com.noescape.nekodeck.ml.SteerProfile? = null,
@@ -2570,6 +2578,7 @@ private fun V8LandscapeContent(
     modifier: Modifier = Modifier,
     coverBoundsModifier: Modifier,
     hideCover: () -> Boolean,
+    isSheetExpanded: () -> Boolean,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val horizontalPadding = v8PlayerGutter(maxWidth)
@@ -2596,81 +2605,77 @@ private fun V8LandscapeContent(
                 size = artworkSize,
                 boundsModifier = coverBoundsModifier,
                 hideCover = hideCover,
-                onPreviousClick = onPreviousClick.takeIf { canSkipPrevious },
-                onNextClick = onNextClick.takeIf { canSkipNext },
+                isSheetExpanded = isSheetExpanded,
             )
 
-            val colors = MaterialTheme.colorScheme
-            V8StudioPanel(Modifier.weight(1f).fillMaxHeight()) {
-                LandscapePlayerControls(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    playbackContent = {
-                        V8TransportControls(
-                            playbackState = playbackState,
-                            isPlaying = isPlaying,
-                            isLoading = isLoading,
-                            canSkipPrevious = canSkipPrevious,
-                            canSkipNext = canSkipNext,
-                            foreground = colors.onSurface,
-                            onPreviousClick = onPreviousClick,
-                            onPlayPauseClick = onPlayPauseClick,
-                            onNextClick = onNextClick,
-                        )
-                    },
-                ) {
-                    V8Header(
-                        title = stringResource(R.string.now_playing),
-                        subtitle = subtitle,
-                        foreground = colors.onSurface,
-                        secondaryForeground = colors.onSurfaceVariant,
+            LandscapePlayerControls(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                playbackContent = {
+                    V8TransportControls(
+                        playbackState = playbackState,
+                        isPlaying = isPlaying,
+                        isLoading = isLoading,
+                        canSkipPrevious = canSkipPrevious,
+                        canSkipNext = canSkipNext,
+                        foreground = foreground,
+                        onPreviousClick = onPreviousClick,
+                        onPlayPauseClick = onPlayPauseClick,
+                        onNextClick = onNextClick,
+                        useCircularPlayButton = true,
                     )
-                    V8MetadataActions(
-                        title = mediaMetadata.title,
-                        explicit = mediaMetadata.explicit,
-                        artists = artists,
-                        liked = currentSongLiked,
-                        foreground = colors.onSurface,
-                        onMenuClick = onMenuClick,
-                        onToggleLike = onToggleLike,
-                        activeSteer = activeSteer,
-                        onSteerClick = onSteerClick,
-                        onClearSteer = onClearSteer,
-                        onTitleClick = onTitleClick,
-                        onArtistClick = onArtistClick,
+                },
+            ) {
+                V8Header(
+                    title = stringResource(R.string.now_playing),
+                    subtitle = subtitle,
+                    foreground = foreground,
+                    secondaryForeground = secondaryForeground,
+                )
+
+                Spacer(Modifier.height(SonoraSpacing.ExtraSmall))
+
+                V8MetadataActions(
+                    title = mediaMetadata.title,
+                    explicit = mediaMetadata.explicit,
+                    artists = artists,
+                    liked = currentSongLiked,
+                    foreground = foreground,
+                    onMenuClick = onMenuClick,
+                    onToggleLike = onToggleLike,
+                    activeSteer = activeSteer,
+                    onSteerClick = onSteerClick,
+                    onClearSteer = onClearSteer,
+                    onTitleClick = onTitleClick,
+                    onArtistClick = onArtistClick,
+                )
+
+                Spacer(Modifier.height(SonoraSpacing.ExtraSmall))
+
+                if (showVolumeBar) {
+                    Spacer(Modifier.height(SonoraSpacing.ExtraSmall))
+
+                    V8VolumeControls(
+                        volume = volume,
+                        foreground = foreground,
+                        secondaryForeground = secondaryForeground,
+                        onVolumeChange = onVolumeChange,
                     )
-                    V8PlaybackProgress(
-                        sliderPosition = sliderPosition,
-                        position = position,
-                        duration = duration,
-                        currentFormat = currentFormat,
-                        foreground = colors.onSurfaceVariant,
-                        onSliderValueChange = onSliderValueChange,
-                        onSliderValueChangeFinished = onSliderValueChangeFinished,
-                    )
-                    if (showVolumeBar) {
-                        V8VolumeControls(
-                            volume = volume,
-                            foreground = colors.onSurface,
-                            secondaryForeground = colors.onSurfaceVariant,
-                            onVolumeChange = onVolumeChange,
-                        )
-                    }
                 }
+                V8PlaybackProgress(
+                    sliderPosition = sliderPosition,
+                    position = position,
+                    duration = duration,
+                    currentFormat = currentFormat,
+                    foreground = foreground,
+                    onSliderValueChange = onSliderValueChange,
+                    onSliderValueChangeFinished = onSliderValueChangeFinished,
+                )
+
+                Spacer(Modifier.height(SonoraSpacing.ExtraSmall))
+
             }
         }
     }
-}
-
-@Composable
-private fun V8StudioPanel(modifier: Modifier, content: @Composable () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = colors.surfaceContainer,
-        border = BorderStroke(1.dp, colors.outlineVariant),
-        content = content,
-    )
 }
 
 @Composable
@@ -2726,87 +2731,42 @@ private fun V8Artwork(
     canvasPrimaryUrl: String?,
     canvasFallbackUrl: String?,
     isPlaying: Boolean,
-    size: Dp,
+    size: androidx.compose.ui.unit.Dp,
     boundsModifier: Modifier,
     hideCover: () -> Boolean,
-    onPreviousClick: (() -> Unit)?,
-    onNextClick: (() -> Unit)?,
+    isSheetExpanded: () -> Boolean,
 ) {
     val artworkRequest = rememberOfflineArtworkImageRequest(artworkUrl)
     val artworkShape = remember { NekoDeckContinuousShape(FullSharedCoverRadius) }
-    val colors = MaterialTheme.colorScheme
-    val swipeEnabled by rememberPreference(SwipeThumbnailKey, true)
-    val swipeSensitivity by rememberPreference(SwipeSensitivityKey, 0.73f)
-    val latestPrevious by rememberUpdatedState(onPreviousClick)
-    val latestNext by rememberUpdatedState(onNextClick)
-    val scope = rememberCoroutineScope()
-    val haptic = LocalHapticFeedback.current
-    val direction = LocalLayoutDirection.current
     val reducedMotion = LocalAnimationsDisabled.current
-    var dragOffset by remember { mutableFloatStateOf(0f) }
-    val swipeModifier =
-        if (swipeEnabled) {
-            Modifier.pointerInput(direction, swipeSensitivity, reducedMotion, haptic) {
-                var settleJob: Job? = null
-                val directionSign = if (direction == LayoutDirection.Rtl) -1 else 1
-                fun settle() {
-                    settleJob?.cancel()
-                    if (reducedMotion || dragOffset == 0f) {
-                        dragOffset = 0f
-                    } else {
-                        settleJob = scope.launch {
-                            androidx.compose.animation.core.animate(
-                                initialValue = dragOffset,
-                                targetValue = 0f,
-                                animationSpec = SonoraMotion.settleSpring(),
-                            ) { value, _ -> dragOffset = value }
-                        }
-                    }
-                }
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        settleJob?.cancel()
-                        dragOffset = 0f
-                    },
-                    onDragCancel = ::settle,
-                    onDragEnd = {
-                        val threshold = this.size.width * (0.34f - 0.18f * swipeSensitivity.coerceIn(0f, 1f))
-                        val switchTrack =
-                            when {
-                                dragOffset > threshold -> latestPrevious
-                                dragOffset < -threshold -> latestNext
-                                else -> null
-                            }
-                        if (switchTrack != null) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            switchTrack()
-                        }
-                        settle()
-                    },
-                    onHorizontalDrag = { change, delta ->
-                        change.consume()
-                        val width = this.size.width.toFloat()
-                        val minimum = if (latestNext != null) -width else 0f
-                        val maximum = if (latestPrevious != null) width else 0f
-                        dragOffset = (dragOffset + delta * directionSign).coerceIn(minimum, maximum)
-                    },
-                )
-            }
-        } else {
-            Modifier
-        }
-    Box(modifier = Modifier.size(size).then(boundsModifier).then(swipeModifier)) {
+    val coverScale by animateFloatAsState(
+        targetValue = if (isPlaying || !isSheetExpanded()) 1f else 0.88f,
+        animationSpec = if (reducedMotion) snap() else com.noescape.nekodeck.ui.theme.SonoraMotion.coverSpring(),
+        label = "v8CoverScale",
+    )
+    val shadowElevation by animateDpAsState(
+        targetValue = if (isPlaying) 20.dp else 10.dp,
+        animationSpec = if (reducedMotion) snap() else com.noescape.nekodeck.ui.theme.SonoraMotion.coverSpring(),
+        label = "v8CoverShadow",
+    )
+    Box(modifier = Modifier.size(size).then(boundsModifier)) {
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val directionSign = if (direction == LayoutDirection.Rtl) -1 else 1
-                        translationX = if (reducedMotion) 0f else dragOffset * directionSign * 0.36f
+                        val scale = if (isSheetExpanded()) coverScale else 1f
+                        scaleX = scale
+                        scaleY = scale
                         alpha = if (hideCover()) 0f else 1f
-                    }.clip(artworkShape)
-                    .background(colors.surfaceContainer)
-                    .border(1.dp, colors.outlineVariant.copy(alpha = 0.7f), artworkShape),
+                    }.shadow(
+                        elevation = shadowElevation,
+                        shape = artworkShape,
+                        ambientColor = Color.Black.copy(alpha = 0.45f),
+                        spotColor = Color.Black.copy(alpha = 0.45f),
+                    ).clip(artworkShape)
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .nekodeckGlassRim(artworkShape),
         ) {
             AsyncImage(
                 model = artworkRequest,
@@ -2845,11 +2805,10 @@ private fun V8MetadataActions(
     onClearSteer: () -> Unit = {},
 ) {
     val animationsDisabled = LocalAnimationsDisabled.current
-    val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.Large),
     ) {
         Column(
             modifier = Modifier.weight(1f),
@@ -2859,8 +2818,8 @@ private fun V8MetadataActions(
                 title = title,
                 explicit = explicit,
                 color = foreground,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 26.sp),
+                fontWeight = FontWeight.Bold,
                 modifier =
                     Modifier
                         .fadingMarquee()
@@ -2874,8 +2833,12 @@ private fun V8MetadataActions(
             ClickableArtists(
                 artists = artists,
                 onArtistClick = onArtistClick,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 16.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = foreground.copy(alpha = 0.72f),
                 modifier = Modifier.fillMaxWidth().fadingMarquee(initialDelayMillis = 6500),
             )
             AnimatedVisibility(
@@ -2927,7 +2890,7 @@ private fun V8MetadataActions(
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.Small),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onSteerClick != null) {
@@ -2935,8 +2898,13 @@ private fun V8MetadataActions(
                 V8ActionButton(
                     iconRes = R.drawable.discover_tune,
                     contentDescription = "Steer queue",
-                    foreground = if (steerActive) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                    containerColor = if (steerActive) colors.primaryContainer else Color.Transparent,
+                    foreground = if (steerActive) MaterialTheme.colorScheme.primary else foreground,
+                    containerColor =
+                        if (steerActive) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                        } else {
+                            foreground.copy(alpha = 0.06f)
+                        },
                     iconSize = 22.dp,
                     onClick = onSteerClick,
                 )
@@ -2944,17 +2912,17 @@ private fun V8MetadataActions(
             V8ActionButton(
                 iconRes = R.drawable.more_vert,
                 contentDescription = stringResource(R.string.more_options),
-                foreground = colors.onSurfaceVariant,
-                containerColor = Color.Transparent,
-                iconSize = 22.dp,
+                foreground = foreground,
+                containerColor = foreground.copy(alpha = 0.06f),
+                iconSize = 24.dp,
                 onClick = onMenuClick,
             )
             V8ActionButton(
                 iconRes = if (liked) R.drawable.favorite else R.drawable.favorite_border,
                 contentDescription = stringResource(R.string.action_like),
-                foreground = if (liked) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                containerColor = if (liked) colors.primaryContainer else Color.Transparent,
-                iconSize = 22.dp,
+                foreground = foreground,
+                containerColor = foreground.copy(alpha = 0.06f),
+                iconSize = 26.dp,
                 onClick = onToggleLike,
             )
         }
@@ -2972,9 +2940,9 @@ private fun V8ActionButton(
 ) {
     Surface(
         onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
+        shape = CircleShape,
         color = containerColor,
-        modifier = Modifier.size(48.dp).semantics { role = Role.Button },
+        modifier = Modifier.size(48.dp),
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -3007,10 +2975,10 @@ private fun V8PlaybackProgress(
         V8FlatSlider(
             value = safeValue,
             valueRange = 0f..safeDuration.coerceAtLeast(0f),
-            activeColor = MaterialTheme.colorScheme.primary,
-            inactiveColor = MaterialTheme.colorScheme.outlineVariant,
-            trackHeight = 4.dp,
-            draggedTrackHeight = 6.dp,
+            activeColor = foreground.copy(alpha = 0.88f),
+            inactiveColor = foreground.copy(alpha = 0.32f),
+            trackHeight = 6.dp,
+            draggedTrackHeight = 10.dp,
             onValueChange = { onSliderValueChange(it.toLong()) },
             onValueChangeFinished = onSliderValueChangeFinished,
             enabled = safeDuration > 0f,
@@ -3026,9 +2994,11 @@ private fun V8PlaybackProgress(
             Text(
                 text = makeTimeString(sliderPosition ?: position),
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontFeatureSettings = "tnum",
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
                 ),
-                color = foreground,
+                color = foreground.copy(alpha = 0.64f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.CenterStart),
@@ -3045,9 +3015,11 @@ private fun V8PlaybackProgress(
             Text(
                 text = if (duration != C.TIME_UNSET) makeTimeString(duration) else "",
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontFeatureSettings = "tnum",
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
                 ),
-                color = foreground,
+                color = foreground.copy(alpha = 0.64f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.CenterEnd),
@@ -3079,21 +3051,31 @@ private fun V8QualityChip(
         remember(label) {
             label.equals("Lossless", ignoreCase = true) || label.contains("kHz", ignoreCase = true)
         }
-    val colors = MaterialTheme.colorScheme
-    val accentTint = when {
-        isAtmosOrSpatial -> colors.onTertiaryContainer
-        isLossless -> colors.onSecondaryContainer
-        else -> foreground
-    }
-    val containerColor = when {
-        isAtmosOrSpatial -> colors.tertiaryContainer
-        isLossless -> colors.secondaryContainer
-        else -> colors.surfaceContainerHigh
-    }
+    val accentTint =
+        when {
+            isAtmosOrSpatial -> Color(0xFF7DD3FC)
+            isLossless -> Color(0xFFFCD34D)
+            else -> foreground.copy(alpha = 0.78f)
+        }
 
     Surface(
-        shape = MaterialTheme.shapes.small,
-        color = containerColor,
+        shape = CircleShape,
+        color =
+            if (isAtmosOrSpatial || isLossless) {
+                accentTint.copy(alpha = 0.14f)
+            } else {
+                foreground.copy(alpha = 0.1f)
+            },
+        border =
+            androidx.compose.foundation.BorderStroke(
+                width = 1.dp,
+                color =
+                    if (isAtmosOrSpatial || isLossless) {
+                        accentTint.copy(alpha = 0.34f)
+                    } else {
+                        foreground.copy(alpha = 0.14f)
+                    },
+            ),
         modifier = modifier,
     ) {
         Row(
@@ -3134,17 +3116,25 @@ internal fun V8TransportControls(
     useCircularPlayButton: Boolean = false,
 ) {
     val haptic = LocalHapticFeedback.current
-    val colors = MaterialTheme.colorScheme
     val reducedMotion = LocalAnimationsDisabled.current
     val playInteractionSource = remember { MutableInteractionSource() }
     val isPlayPressed by playInteractionSource.collectIsPressedAsState()
     val playScale by animateFloatAsState(
-        targetValue = if (isPlayPressed && !reducedMotion) 0.96f else 1f,
-        animationSpec = if (reducedMotion) snap() else SonoraMotion.buttonSpring(),
-        label = "playPress",
+        targetValue = if (isPlayPressed) 0.92f else 1f,
+        animationSpec = if (reducedMotion) snap() else colorOsOpenSpring(),
+        label = "v8PlayPressScale",
     )
-    val playShape = if (useCircularPlayButton) CircleShape else MaterialTheme.shapes.large
-    val playDescription = stringResource(if (isPlaying && playbackState != STATE_ENDED) R.string.widget_pause else R.string.play)
+    val playShape =
+        if (useCircularPlayButton) {
+            CircleShape
+        } else {
+            val corner by animateDpAsState(
+                targetValue = if (isPlaying) 25.dp else 40.dp,
+                animationSpec = if (reducedMotion) snap() else colorOsOpenSpring(),
+                label = "playPauseShape",
+            )
+            remember(corner) { NekoDeckContinuousShape(corner) }
+        }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -3156,6 +3146,9 @@ internal fun V8TransportControls(
             contentDescription = stringResource(R.string.widget_previous),
             foreground = foreground,
             enabled = canSkipPrevious,
+            touchSize = 64.dp,
+            iconSize = if (useCircularPlayButton) 36.dp else 44.dp,
+            nudgeDirection = -1f,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onPreviousClick()
@@ -3169,47 +3162,54 @@ internal fun V8TransportControls(
             },
             interactionSource = playInteractionSource,
             shape = playShape,
-            color = colors.primary,
+            color = foreground,
             modifier =
                 Modifier
-                    .size(width = if (useCircularPlayButton) 60.dp else 78.dp, height = 60.dp)
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = playDescription
-                    }
+                    .size(72.dp)
                     .graphicsLayer {
                         scaleX = playScale
                         scaleY = playScale
-                    },
+                    }.nekodeckGlassRim(playShape, intensity = 0.55f)
+                    .contourGlow(
+                        shape = playShape,
+                        accentColor = PlayerDarkAccent,
+                        shimmer = false,
+                        touchGlow = true,
+                    ),
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
                 if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
-                        color = colors.onPrimary,
-                        trackColor = colors.onPrimary.copy(alpha = 0.24f),
-                        strokeWidth = 2.dp,
+                    CircularWavyProgressIndicator(
+                        modifier = Modifier.size(44.dp),
+                        color = PlayerDarkAccent,
                     )
                 } else if (playbackState == STATE_ENDED) {
                     Icon(
                         painter = painterResource(R.drawable.replay),
-                        contentDescription = null,
-                        tint = colors.onPrimary,
-                        modifier = Modifier.size(30.dp),
+                        contentDescription = stringResource(R.string.play),
+                        tint = PlayerDarkAccent,
+                        modifier = Modifier.size(44.dp),
                     )
                 } else {
                     val morphProgress by animateFloatAsState(
                         targetValue = if (isPlaying) 1f else 0f,
-                        animationSpec = if (reducedMotion) snap() else SonoraMotion.buttonSpring(),
-                        label = "playPauseGlyph",
+                        animationSpec = if (reducedMotion) snap() else colorOsOpenSpring(),
+                        label = "v8PlayPauseMorph",
                     )
+                    val contentDesc =
+                        if (isPlaying) {
+                            stringResource(R.string.widget_pause)
+                        } else {
+                            stringResource(R.string.play)
+                        }
                     V8MorphingPlayPauseGlyph(
                         progress = morphProgress,
-                        color = colors.onPrimary,
-                        modifier = Modifier.size(28.dp),
+                        color = PlayerDarkAccent,
+                        contentDescription = contentDesc,
+                        modifier = Modifier.size(32.dp),
                     )
                 }
             }
@@ -3220,6 +3220,9 @@ internal fun V8TransportControls(
             contentDescription = stringResource(R.string.next),
             foreground = foreground,
             enabled = canSkipNext,
+            touchSize = 64.dp,
+            iconSize = if (useCircularPlayButton) 36.dp else 44.dp,
+            nudgeDirection = 1f,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onNextClick()
@@ -3232,10 +3235,16 @@ internal fun V8TransportControls(
 private fun V8MorphingPlayPauseGlyph(
     progress: Float,
     color: Color,
+    contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
     val path = remember { androidx.compose.ui.graphics.Path() }
-    androidx.compose.foundation.Canvas(modifier) {
+    androidx.compose.foundation.Canvas(
+        modifier =
+            modifier.semantics {
+                this.contentDescription = contentDescription
+            },
+    ) {
         val w = size.width
         val h = size.height
         val t = progress.coerceIn(0f, 1f)
@@ -3266,14 +3275,36 @@ private fun V8TransportButton(
     contentDescription: String,
     foreground: Color,
     enabled: Boolean,
+    touchSize: androidx.compose.ui.unit.Dp,
+    iconSize: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
+    nudgeDirection: Float = 0f,
 ) {
+    val reducedMotion = LocalAnimationsDisabled.current
+    val scope = rememberCoroutineScope()
+    val nudgeDp = remember { Animatable(0f) }
+
     Surface(
-        onClick = onClick,
+        onClick = {
+            if (!reducedMotion && nudgeDirection != 0f) {
+                scope.launch {
+                    nudgeDp.snapTo(0f)
+                    nudgeDp.animateTo(
+                        targetValue = nudgeDirection * 6f,
+                        animationSpec = spring(dampingRatio = 0.6f, stiffness = 700f),
+                    )
+                    nudgeDp.animateTo(
+                        targetValue = 0f,
+                        animationSpec = colorOsOpenSpring(),
+                    )
+                }
+            }
+            onClick()
+        },
         enabled = enabled,
-        shape = MaterialTheme.shapes.medium,
-        color = if (enabled) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
-        modifier = Modifier.size(48.dp).semantics { role = Role.Button },
+        shape = CircleShape,
+        color = Color.Transparent,
+        modifier = Modifier.size(touchSize),
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -3282,8 +3313,13 @@ private fun V8TransportButton(
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = contentDescription,
-                tint = foreground.copy(alpha = if (enabled) 1f else 0.38f),
-                modifier = Modifier.size(26.dp),
+                tint = foreground.copy(alpha = if (enabled) 1f else 0.4f),
+                modifier =
+                    Modifier
+                        .size(iconSize)
+                        .graphicsLayer {
+                            translationX = nudgeDp.value.dp.toPx()
+                        },
             )
         }
     }
@@ -3309,8 +3345,8 @@ private fun V8VolumeControls(
         V8FlatSlider(
             value = volume.coerceIn(0f, 1f),
             valueRange = 0f..1f,
-            activeColor = secondaryForeground,
-            inactiveColor = MaterialTheme.colorScheme.outlineVariant,
+            activeColor = foreground.copy(alpha = 0.86f),
+            inactiveColor = foreground.copy(alpha = 0.24f),
             trackHeight = 4.dp,
             onValueChange = { onVolumeChange(it.coerceIn(0f, 1f)) },
             onValueChangeFinished = {},

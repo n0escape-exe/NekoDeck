@@ -24,7 +24,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
@@ -557,7 +556,7 @@ private fun LocalSongBadge(
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
+        color = androidx.compose.ui.graphics.Color.Transparent,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -639,7 +638,7 @@ private fun LocalSongControlsCard(
 private fun LocalSongEmptyState(query: String) {
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = androidx.compose.ui.graphics.Color.Transparent,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -895,7 +894,7 @@ private fun LocalSongScanSheet(
 
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                color = androidx.compose.ui.graphics.Color.Transparent,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -974,7 +973,7 @@ private fun LocalSongScanSheet(
 
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                color = androidx.compose.ui.graphics.Color.Transparent,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -1223,7 +1222,7 @@ private fun LocalSongScanSettingCard(
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = androidx.compose.ui.graphics.Color.Transparent,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -1311,7 +1310,6 @@ private fun LocalSongFolderChip(
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

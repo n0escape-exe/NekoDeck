@@ -44,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -61,8 +60,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.noescape.nekodeck.R
-import com.noescape.nekodeck.ui.theme.LocalVisualEffects
-import com.noescape.nekodeck.ui.theme.VisualEffects
 import com.noescape.nekodeck.constants.AppBarHeight
 import com.noescape.nekodeck.ui.utils.YtimgResizePolicy
 import com.noescape.nekodeck.ui.utils.fadingEdge
@@ -90,7 +87,6 @@ public fun MediaDetailHero(
 ) {
     val colors = MaterialTheme.colorScheme
     val surfaceColor = colors.surface
-    val artworkBackdrop = thumbnailUrl != null && LocalVisualEffects.current != VisualEffects.Tonal
     val artRequest = rememberMediaDetailArtworkRequest(thumbnailUrl)
     val menuState = LocalMenuState.current
     val heroContentColor = colors.onSurface
@@ -101,23 +97,6 @@ public fun MediaDetailHero(
                 .fillMaxWidth()
                 .background(surfaceColor),
     ) {
-        if (artworkBackdrop) {
-            CachedBlurredArtwork(
-                model = artRequest,
-                blurIntensity = 0.85f,
-                modifier = Modifier.matchParentSize(),
-            )
-        }
-
-        val wash = remember(artworkBackdrop, surfaceColor, colors.secondaryContainer) {
-            Brush.verticalGradient(
-                0f to if (artworkBackdrop) surfaceColor.copy(alpha = 0.62f) else colors.secondaryContainer,
-                0.65f to surfaceColor.copy(alpha = if (artworkBackdrop) 0.95f else 0.86f),
-                1f to surfaceColor,
-            )
-        }
-        Box(Modifier.matchParentSize().background(wash))
-
         Column(
             modifier =
                 Modifier

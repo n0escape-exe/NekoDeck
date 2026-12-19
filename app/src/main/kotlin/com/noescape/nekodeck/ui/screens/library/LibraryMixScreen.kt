@@ -117,13 +117,6 @@ fun LibraryMixScreen(
     val playerConnection = LocalPlayerConnection.current ?: return
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val showMessage: (String) -> Unit =
-        remember(coroutineScope, snackbarHostState) {
-            { message ->
-                coroutineScope.launch { snackbarHostState.showSnackbar(message) }
-                Unit
-            }
-        }
     val database = LocalDatabase.current
 
     val likedSongsCount by database.likedSongsCount().collectAsState(initial = 0)
@@ -236,11 +229,11 @@ fun LibraryMixScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(0.dp),
+                            modifier = Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
                         ) {
                             // Liked Songs
                             ShortcutCard(
@@ -251,6 +244,11 @@ fun LibraryMixScreen(
                                 iconColor = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.weight(1f),
                                 onClick = { navController.navigate("auto_playlist/liked") },
+                            )
+
+                            androidx.compose.material3.VerticalDivider(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant,
                             )
 
                             // Offline/Downloaded
@@ -265,9 +263,11 @@ fun LibraryMixScreen(
                             )
                         }
 
+                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(0.dp),
+                            modifier = Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
                         ) {
                             // Cached
                             ShortcutCard(
@@ -278,6 +278,11 @@ fun LibraryMixScreen(
                                 iconColor = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.weight(1f),
                                 onClick = { navController.navigate("cache_playlist/cached") },
+                            )
+
+                            androidx.compose.material3.VerticalDivider(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant,
                             )
 
                             // Local Files
@@ -292,8 +297,10 @@ fun LibraryMixScreen(
                             )
                         }
 
+                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(0.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             ShortcutCard(
@@ -308,15 +315,6 @@ fun LibraryMixScreen(
 
                             Spacer(modifier = Modifier.weight(1f))
                         }
-                    }
-                }
-
-                if (supportArchiveTuneAvailable) {
-                    item(key = "support_archive_tune", contentType = "support_ad") {
-                        SupportNekoDeckSection(
-                            onMessage = showMessage,
-                            modifier = Modifier.padding(horizontal = 24.dp),
-                        )
                     }
                 }
 
@@ -488,7 +486,6 @@ fun LibraryMixScreen(
                                                     scaleX = scale
                                                     scaleY = scale
                                                 }.clip(RoundedCornerShape(32.dp))
-                                                .background(cardBgColor)
                                                 .clickable(
                                                     interactionSource = interactionSource,
                                                     indication = null,
@@ -586,7 +583,6 @@ fun LibraryMixScreen(
                                                 .width(130.dp)
                                                 .height(168.dp)
                                                 .clip(RoundedCornerShape(32.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
                                                 .clickable {
                                                     onTabSelected(LibraryFilter.PLAYLISTS)
                                                 },
@@ -769,7 +765,6 @@ private fun SpotifyPlaylistCompactCard(
                     scaleX = scale
                     scaleY = scale
                 }.clip(RoundedCornerShape(32.dp))
-                .background(cardBgColor)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -946,7 +941,7 @@ private fun TopMixesEmptySection(
             shape = RoundedCornerShape(32.dp),
             colors =
                 CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
         ) {
@@ -1068,7 +1063,7 @@ private fun LibraryTopMixCard(
         shape = RoundedCornerShape(32.dp),
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
     ) {
@@ -1188,7 +1183,6 @@ private fun MostPlayedAlbumSpotlightCard(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
                 .clip(RoundedCornerShape(32.dp))
-                .background(backgroundBrush)
                 .clickable(onClick = onOpenAlbum)
                 .padding(16.dp),
     ) {
@@ -1372,7 +1366,6 @@ fun ShortcutCard(
                     scaleX = scale
                     scaleY = scale
                 }.clip(RoundedCornerShape(26.dp))
-                .background(finalBgColor)
                 .clickable(
                     interactionSource = interactionSource,
                     onClick = onClick,

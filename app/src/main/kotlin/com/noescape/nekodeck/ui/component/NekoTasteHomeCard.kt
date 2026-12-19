@@ -79,17 +79,8 @@ fun NekoTasteHomeCard(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
-                .clip(TasteHomeCardShape)
-                .nekodeckOpticalGlass(
-                    shape = TasteHomeCardShape,
-                    isDark = isDark,
-                    baseFill = colors.surfaceContainerLow,
-                    outlineColor = colors.outline,
-                    alpha = 0.88f,
-                    rimIntensity = 0.72f,
-                ).clickable(onClick = onOpenTasteScreen)
-                .padding(16.dp),
+                .padding(horizontal = 4.dp, vertical = 6.dp)
+                .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
@@ -100,24 +91,14 @@ fun NekoTasteHomeCard(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).clickable(onClick = onOpenTasteScreen),
             ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(34.dp)
-                            .clip(TasteHomePillShape)
-                            .background(colors.primaryContainer.copy(alpha = 0.78f))
-                            .nekodeckGlassRim(shape = TasteHomePillShape, isDark = isDark, outlineColor = colors.outline, width = 0.7.dp, intensity = 0.65f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.auto_awesome),
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                Icon(
+                    painter = painterResource(R.drawable.auto_awesome),
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(20.dp),
+                )
                 Column {
                     Text(
                         text = "TASTE",
@@ -128,7 +109,7 @@ fun NekoTasteHomeCard(
                     )
                     Text(
                         text = snapshot.currentWindow.label,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = colors.onSurface,
                         maxLines = 1,
@@ -141,7 +122,7 @@ fun NekoTasteHomeCard(
                 painter = painterResource(R.drawable.arrow_forward),
                 contentDescription = "Open Taste Profile",
                 tint = colors.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(18.dp).clickable(onClick = onOpenTasteScreen),
             )
         }
 
@@ -159,7 +140,6 @@ fun NekoTasteHomeCard(
                             Modifier
                                 .clip(TasteHomePillShape)
                                 .background(colors.primaryContainer.copy(alpha = 0.68f))
-                                .nekodeckGlassRim(shape = TasteHomePillShape, isDark = isDark, outlineColor = colors.outline, width = 0.7.dp, intensity = 0.55f)
                                 .clickable {
                                     viewModel.launchSmartFlow(
                                         mode = mode,
@@ -212,10 +192,8 @@ fun NekoTasteHomeCard(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .clip(TasteHomePillShape)
-                                .background(colors.surfaceContainer.copy(alpha = 0.72f))
                                 .clickable { onPlayRecommendation(rec, snapshot.recommendations) }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -259,19 +237,12 @@ fun NekoTasteHomeCard(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Box(
-                            modifier =
-                                Modifier
-                                    .clip(TasteHomePillShape)
-                                    .background(colors.primaryContainer.copy(alpha = 0.75f))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                text = "${rec.matchPercent}%",
-                                style = MaterialTheme.typography.labelSmall.withTabularNumbers(),
-                                color = colors.onPrimaryContainer,
-                            )
-                        }
+                        Text(
+                            text = "${rec.matchPercent}%",
+                            style = MaterialTheme.typography.labelMedium.withTabularNumbers(),
+                            color = colors.primary,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
                     }
                 }
             }

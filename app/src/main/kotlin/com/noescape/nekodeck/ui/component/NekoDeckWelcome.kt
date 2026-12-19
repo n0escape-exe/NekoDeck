@@ -39,31 +39,21 @@ fun NekoDeckWelcome(
 ) {
     val colors = MaterialTheme.colorScheme
     val shapes = MaterialTheme.shapes
-    Surface(
-        color = colors.surfaceContainerLow,
-        shape = shapes.extraLarge,
-        border = BorderStroke(1.dp, colors.outlineVariant),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
+    run {
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier.size(32.dp).background(colors.primaryContainer, shapes.small),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.music_note),
-                        contentDescription = null,
-                        tint = colors.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                Icon(
+                    painter = painterResource(R.drawable.music_note),
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(18.dp),
+                )
                 Text(
                     text = stringResource(R.string.nekodeck_identity),
                     style = MaterialTheme.typography.labelLarge,
@@ -71,10 +61,13 @@ fun NekoDeckWelcome(
                 )
             }
 
+            androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant)
+
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = stringResource(R.string.nekodeck_home_title),
                     style = MaterialTheme.typography.displaySmall,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = colors.onSurface,
                     modifier = Modifier.semantics { heading() },
                 )
@@ -84,6 +77,8 @@ fun NekoDeckWelcome(
                     color = colors.onSurfaceVariant,
                 )
             }
+
+            androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant)
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

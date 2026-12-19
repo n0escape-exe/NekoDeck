@@ -40,7 +40,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -52,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -196,14 +196,16 @@ private fun SettingsPage(
                     LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                 ),
             contentPadding = PaddingValues(
-                start = SettingsDimensions.ScreenHorizontalPadding,
-                end = SettingsDimensions.ScreenHorizontalPadding,
                 top = 4.dp,
                 bottom = SettingsDimensions.ScreenBottomPadding,
             ),
         ) {
             item(key = "settings_search", contentType = "settings_search") {
-                SettingsSearch(query, onQueryChange = { query = it }, modifier = Modifier.settingsWidth())
+                SettingsSearch(
+                    query,
+                    onQueryChange = { query = it },
+                    modifier = Modifier.settingsWidth().padding(horizontal = SettingsDimensions.ScreenHorizontalPadding),
+                )
             }
 
             if (!isSearching) {
@@ -239,18 +241,18 @@ private fun SettingsPage(
 
             if (visibleGroups.isEmpty()) {
                 item(key = "empty_settings_search", contentType = "settings_empty") {
-                    Surface(
-                        modifier = Modifier.settingsWidth().padding(top = SettingsDimensions.SectionSpacing),
-                        shape = RoundedCornerShape(SettingsDimensions.BannerCardCornerRadius),
-                        color = colors.surfaceContainerLow,
-                        contentColor = colors.onSurfaceVariant,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.nekodeck_no_settings_results),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.nekodeck_no_settings_results),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.settingsWidth()
+                            .padding(
+                                top = SettingsDimensions.SectionSpacing,
+                                start = SettingsDimensions.RowHorizontalPadding,
+                                end = SettingsDimensions.RowHorizontalPadding,
+                            )
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                 }
             }
             visibleGroups.forEach { group ->
@@ -266,10 +268,7 @@ private fun SettingsPage(
                         item = item,
                         index = index,
                         count = group.items.size,
-                        modifier = settingsContentModifier(animatePlacement)
-                            .padding(
-                                bottom = if (index < group.items.lastIndex) SettingsDimensions.SegmentedItemGap else 0.dp,
-                            ),
+                        modifier = settingsContentModifier(animatePlacement),
                     )
                 }
             }
@@ -300,7 +299,8 @@ private fun SettingsSearch(query: String, onQueryChange: (String) -> Unit, modif
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = colors.surfaceContainerLow,
             unfocusedContainerColor = colors.surfaceContainerLow,
-            unfocusedBorderColor = colors.outlineVariant,
+            unfocusedBorderColor = Color.Transparent,
+            focusedBorderColor = Color.Transparent,
         ),
         leadingIcon = { Icon(painterResource(R.drawable.search), contentDescription = null) },
         trailingIcon = clearAction,

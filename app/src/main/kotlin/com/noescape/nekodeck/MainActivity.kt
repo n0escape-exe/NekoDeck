@@ -1064,7 +1064,7 @@ class MainActivity : ComponentActivity() {
                     )
                     val miniPlayerBackgroundStyle by rememberEnumPreference(
                         key = MiniPlayerBackgroundStyleKey,
-                        defaultValue = MiniPlayerBackgroundStyle.THEME,
+                        defaultValue = MiniPlayerBackgroundStyle.GLASS,
                     )
                     val navigationBarMode by rememberEnumPreference(
                         key = NavigationBarModeKey,
@@ -2512,8 +2512,8 @@ class MainActivity : ComponentActivity() {
                                                 ) {
                                                     fadeIn(tween(90))
                                                 } else {
-                                                    fadeIn(tween(150)) +
-                                                        slideInHorizontally(animationSpec = SonoraMotion.navigationSpring()) { -it / 12 }
+                                                    // iOS pop: the revealed screen drifts back in from a third of the width.
+                                                    slideInHorizontally(animationSpec = SonoraMotion.navigationSpring()) { -it / 3 }
                                                 }
                                             }
                                         }
@@ -2530,8 +2530,7 @@ class MainActivity : ComponentActivity() {
                                                 ) {
                                                     fadeOut(tween(60))
                                                 } else {
-                                                    fadeOut(tween(135)) +
-                                                        slideOutHorizontally(animationSpec = SonoraMotion.navigationSpring()) { it / 10 }
+                                                    slideOutHorizontally(animationSpec = SonoraMotion.navigationSpring()) { it }
                                                 }
                                             }
                                         }
@@ -2557,9 +2556,8 @@ class MainActivity : ComponentActivity() {
                                                 ) {
                                                     fadeIn(tween(90))
                                                 } else {
-                                                    fadeIn(tween(150)) +
-                                                        scaleIn(animationSpec = SonoraMotion.sharedElementSpring(), initialScale = 0.985f) +
-                                                        slideInHorizontally(animationSpec = SonoraMotion.navigationSpring()) { it / 10 }
+                                                    // iOS push: the new screen slides in over the old one.
+                                                    slideInHorizontally(animationSpec = SonoraMotion.navigationSpring()) { it }
                                                 }
                                             },
                                             exitTransition = {
@@ -2570,9 +2568,9 @@ class MainActivity : ComponentActivity() {
                                                 ) {
                                                     fadeOut(tween(60))
                                                 } else {
-                                                    fadeOut(tween(120)) +
-                                                        scaleOut(animationSpec = SonoraMotion.navigationSpring(), targetScale = 0.985f) +
-                                                        slideOutHorizontally(animationSpec = SonoraMotion.navigationSpring()) { -it / 18 }
+                                                    // The old screen parallaxes left by a third and dims.
+                                                    fadeOut(tween(300), targetAlpha = 0.75f) +
+                                                        slideOutHorizontally(animationSpec = SonoraMotion.navigationSpring()) { -it / 3 }
                                                 }
                                             },
                                             popEnterTransition = backEnterTransition,

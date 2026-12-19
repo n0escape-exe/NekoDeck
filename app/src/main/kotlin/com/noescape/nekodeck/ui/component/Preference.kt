@@ -34,6 +34,7 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -88,34 +89,11 @@ import kotlin.math.roundToInt
 internal val PreferenceContentMaxWidth = 640.dp
 internal val PreferenceIconShape = RoundedCornerShape(8.dp)
 
-private val PreferenceOuterCorner = 14.dp
-private val PreferenceInnerCorner = 4.dp
-private val PreferenceRowSingleShape = RoundedCornerShape(PreferenceOuterCorner)
-private val PreferenceRowFirstShape = RoundedCornerShape(
-    topStart = PreferenceOuterCorner,
-    topEnd = PreferenceOuterCorner,
-    bottomEnd = PreferenceInnerCorner,
-    bottomStart = PreferenceInnerCorner,
-)
-private val PreferenceRowMiddleShape = RoundedCornerShape(PreferenceInnerCorner)
-private val PreferenceRowLastShape = RoundedCornerShape(
-    topStart = PreferenceInnerCorner,
-    topEnd = PreferenceInnerCorner,
-    bottomEnd = PreferenceOuterCorner,
-    bottomStart = PreferenceOuterCorner,
-)
-private val LocalPreferenceRowShape = compositionLocalOf<Shape?> { null }
+private val LocalPreferenceInGroup = compositionLocalOf { false }
 private val PreferenceGroupHorizontalPadding = 16.dp
 private val PreferenceEntryMinHeight = 64.dp
 private val PreferenceEntryHorizontalPadding = 16.dp
 private val PreferenceEntryVerticalPadding = 12.dp
-
-internal fun preferenceRowShape(index: Int, count: Int): Shape = when {
-    count == 1 -> PreferenceRowSingleShape
-    index == 0 -> PreferenceRowFirstShape
-    index == count - 1 -> PreferenceRowLastShape
-    else -> PreferenceRowMiddleShape
-}
 
 @Composable
 fun PreferenceEntry(
@@ -158,54 +136,47 @@ private fun PreferenceEntrySurface(
     shape: Shape? = null,
     interaction: Modifier,
 ) {
-    val groupShape = LocalPreferenceRowShape.current
+    val inGroup = LocalPreferenceInGroup.current
     val colors = MaterialTheme.colorScheme
-    Surface(
-        shape = shape ?: groupShape ?: PreferenceRowSingleShape,
-        color = colors.surfaceContainerLow,
-        contentColor = colors.onSurface,
-        modifier = modifier.fillMaxWidth().then(
-            if (groupShape == null) Modifier.padding(horizontal = PreferenceGroupHorizontalPadding, vertical = 3.dp)
-            else Modifier,
-        ),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = modifier.fillMaxWidth()
+            .then(interaction)
+            .heightIn(min = PreferenceEntryMinHeight)
+            .alpha(if (isEnabled) 1f else 0.5f)
+            .padding(
+                horizontal = if (inGroup) PreferenceEntryHorizontalPadding else PreferenceEntryHorizontalPadding * 2,
+                vertical = PreferenceEntryVerticalPadding,
+            ),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
-                .heightIn(min = PreferenceEntryMinHeight)
-                .then(interaction)
-                .alpha(if (isEnabled) 1f else 0.5f)
-                .padding(horizontal = PreferenceEntryHorizontalPadding, vertical = PreferenceEntryVerticalPadding),
-        ) {
-            if (icon != null) {
-                Box(
-                    modifier = Modifier.size(36.dp).background(colors.secondaryContainer, PreferenceIconShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CompositionLocalProvider(LocalContentColor provides colors.onSecondaryContainer, content = icon)
-                }
+        if (icon != null) {
+            Box(
+                modifier = Modifier.size(28.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides colors.primary, content = icon)
             }
+        }
 
-            Column(modifier = Modifier.weight(1f)) {
-                ProvideTextStyle(
-                    MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    content = title,
+        Column(modifier = Modifier.weight(1f)) {
+            ProvideTextStyle(
+                MaterialTheme.typography.titleMedium,
+                content = title,
+            )
+            if (description != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
                 )
-                if (description != null) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-                content?.invoke()
             }
+            content?.invoke()
+        }
 
-            if (trailingContent != null) {
-                Box(content = { trailingContent() })
-            }
+        if (trailingContent != null) {
+            Box(content = { trailingContent() })
         }
     }
 }
@@ -471,7 +442,7 @@ private fun <T : Any> MultiSelectPreferenceBottomSheet(
                         .fillMaxWidth()
                         .weight(1f, fill = false)
                         .heightIn(max = 520.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(bottom = 12.dp),
             ) {
                 itemsIndexed(
@@ -509,37 +480,24 @@ private fun MultiSelectPreferenceOption(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val containerColor =
-        if (checked) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        }
-    val contentColor =
-        if (checked) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        }
+    val contentColor = MaterialTheme.colorScheme.onSurface
 
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .clip(MaterialTheme.shapes.extraLarge)
-                .background(containerColor)
+                .heightIn(min = 56.dp)
                 .toggleable(
                     value = checked,
                     onValueChange = onCheckedChange,
                     role = Role.Checkbox,
-                ).padding(horizontal = 20.dp, vertical = 12.dp),
+                ).padding(horizontal = 4.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = if (checked) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
             color = contentColor,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -632,7 +590,7 @@ private fun <T> PreferenceSelectionBottomSheet(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(max = 520.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
                 itemsIndexed(
@@ -661,27 +619,22 @@ private fun PreferenceSelectionOption(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val containerColor =
-        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
     val contentColor =
-        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    val descriptionColor =
-        if (selected) contentColor.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
+        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val descriptionColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (description == null) 72.dp else 96.dp)
+                .heightIn(min = if (description == null) 56.dp else 72.dp)
                 .alpha(if (enabled) 1f else 0.5f)
-                .clip(MaterialTheme.shapes.extraLarge)
-                .background(containerColor)
                 .selectable(
                     selected = selected,
                     enabled = enabled,
                     onClick = onClick,
                     role = Role.RadioButton,
-                ).padding(horizontal = 24.dp, vertical = 20.dp),
+                ).padding(horizontal = 4.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -690,8 +643,8 @@ private fun PreferenceSelectionOption(
         ) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = contentColor,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -722,20 +675,13 @@ private fun PreferenceSelectionOption(
 
 @Composable
 private fun PreferenceValueChip(text: String) {
-    Surface(
-        shape = PreferenceIconShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-        )
-    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 private fun preferenceOptionKey(
@@ -1236,19 +1182,25 @@ fun PreferenceGroup(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = PreferenceGroupHorizontalPadding)
+            modifier = Modifier
                 .widthIn(max = PreferenceContentMaxWidth)
                 .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (title != null) {
                 PreferenceGroupTitle(title)
             }
             scope.items.forEachIndexed { index, itemContent ->
                 CompositionLocalProvider(
-                    LocalPreferenceRowShape provides preferenceRowShape(index, itemCount),
+                    LocalPreferenceInGroup provides true,
                     content = itemContent,
                 )
+                if (index < itemCount - 1) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = PreferenceGroupHorizontalPadding),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
             }
         }
     }
@@ -1260,11 +1212,11 @@ fun PreferenceGroupTitle(
     modifier: Modifier = Modifier,
 ) {
     Text(
-        text = title,
-        style = MaterialTheme.typography.labelLarge,
+        text = title.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp)
             .semantics { heading() },
     )
 }

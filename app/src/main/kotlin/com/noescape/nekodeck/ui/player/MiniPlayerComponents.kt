@@ -14,12 +14,15 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -41,9 +44,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,7 +59,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,16 +67,13 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -94,12 +96,13 @@ import com.noescape.nekodeck.ui.component.NekoDeckContinuousShape
 import com.noescape.nekodeck.ui.component.FloatingGlassIcon
 import com.noescape.nekodeck.ui.component.fadingMarquee
 import com.noescape.nekodeck.ui.component.floatingGlassTextShadow
+import com.noescape.nekodeck.ui.component.nekodeckGlassRim
 import com.noescape.nekodeck.utils.rememberLowDataModeActive
 import com.noescape.nekodeck.utils.rememberPreference
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 
-private val MiniPlayerTransportButtonSpacing = 2.dp
+private val MiniPlayerTransportButtonSpacing = 4.dp
 
 @Immutable
 data class MiniPlayerContentColors(
@@ -190,7 +193,7 @@ fun SwipeableMiniPlayerBox(
                         }
                     }.let { baseModifier ->
                         if (swipeThumbnail) {
-                            baseModifier.pointerInput(playerConnection, layoutDirection, swipeSensitivity, enableHapticFeedback, view) {
+                            baseModifier.pointerInput(Unit) {
                                 detectHorizontalDragGestures(
                                     onDragStart = {
                                         dragStartTime = System.currentTimeMillis()
@@ -308,7 +311,7 @@ fun RowScope.MiniPlayerInfo(
         modifier =
             Modifier
                 .weight(1f)
-                .padding(start = 10.dp),
+                .padding(start = 4.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         AnimatedContent(
@@ -325,8 +328,7 @@ fun RowScope.MiniPlayerInfo(
         ) { title ->
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall.copy(shadow = floatingGlassTextShadow(glassBackground)),
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMediumEmphasized.copy(shadow = floatingGlassTextShadow(glassBackground)),
                 color = colors.title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -361,12 +363,15 @@ fun RowScope.MiniPlayerInfo(
 @Composable
 private fun MiniPlayerArtwork(
     mediaMetadata: MediaMetadata?,
+    progress: () -> Float,
     isLoading: Boolean,
+    isPlaying: Boolean,
     colors: MiniPlayerContentColors,
     modifier: Modifier = Modifier,
 ) {
     val coverTransition = LocalPlayerCoverTransition.current
-    val artworkShape = remember { NekoDeckContinuousShape(MiniSharedCoverRadius) }
+    val coverRadius = if (coverTransition != null) MiniSharedCoverRadius else 14.dp
+    val artworkShape = remember(coverRadius) { NekoDeckContinuousShape(coverRadius) }
     Box(
         contentAlignment = Alignment.Center,
         modifier =
@@ -374,8 +379,8 @@ private fun MiniPlayerArtwork(
                 .size(48.dp)
                 .then(coverTransition?.miniArtworkModifier ?: Modifier)
                 .clip(artworkShape)
-                .background(colors.artworkContainer)
-                .border(1.dp, colors.artworkBorder, artworkShape),
+                .background(colors.artworkContainer, artworkShape)
+                .nekodeckGlassRim(shape = artworkShape, width = 1.dp, intensity = 0.9f),
     ) {
         val baseThumbnailUrl = mediaMetadata?.thumbnailUrl
         if (baseThumbnailUrl != null) {
@@ -404,14 +409,31 @@ private fun MiniPlayerArtwork(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f)),
+                        .background(Color.Black.copy(alpha = 0.42f)),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
+                CircularWavyProgressIndicator(
+                    modifier = Modifier.size(26.dp),
                     color = colors.progress,
                     trackColor = colors.progressTrack,
-                    strokeWidth = 2.dp,
+                )
+            }
+        } else if (isPlaying) {
+            Box(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(3.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.56f))
+                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                com.noescape.nekodeck.ui.component.PlayingIndicator(
+                    color = Color.White,
+                    bars = 3,
+                    barWidth = 2.dp,
+                    modifier = Modifier.height(9.dp),
                 )
             }
         }
@@ -432,12 +454,13 @@ private fun MiniPlayerTransportButton(
     val view = LocalView.current
     val (enableHapticFeedback) = rememberPreference(EnableHapticFeedbackKey, true)
 
-    val contentColor =
-        when {
-            !enabled -> colors.disabledButtonIcon
-            isPrimary -> colors.primaryButtonIcon
-            else -> colors.buttonIcon
-        }
+    val buttonColors =
+        IconButtonDefaults.iconButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = if (isPrimary) colors.title else colors.buttonIcon,
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = colors.disabledButtonIcon,
+        )
     val handleClick =
         remember(enableHapticFeedback, onClick, view) {
             {
@@ -450,26 +473,20 @@ private fun MiniPlayerTransportButton(
                 onClick()
             }
         }
-    Surface(
+    IconButton(
         onClick = handleClick,
+        shapes = IconButtonDefaults.shapes(),
+        modifier = modifier.size(48.dp),
         enabled = enabled,
-        shape = MaterialTheme.shapes.medium,
-        color = when {
-            isPrimary -> colors.primaryButtonContainer
-            enabled -> colors.secondaryButtonContainer
-            else -> Color.Transparent
-        },
-        modifier = modifier.size(48.dp).semantics { role = Role.Button },
+        colors = buttonColors,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            FloatingGlassIcon(
-                painter = painterResource(iconResId),
-                contentDescription = contentDescription,
-                tint = contentColor,
-                modifier = Modifier.size(if (isPrimary) 24.dp else 22.dp),
-                shadowEnabled = glassBackground && !isPrimary,
-            )
-        }
+        FloatingGlassIcon(
+            painter = painterResource(iconResId),
+            contentDescription = contentDescription,
+            tint = androidx.compose.material3.LocalContentColor.current,
+            modifier = Modifier.size(if (isPrimary) 24.dp else 22.dp),
+            shadowEnabled = glassBackground,
+        )
     }
 }
 
@@ -477,6 +494,7 @@ private fun MiniPlayerTransportButton(
 private fun MiniPlayerTransportControls(
     isPlaying: Boolean,
     playbackState: Int,
+    canSkipPrevious: Boolean,
     canSkipNext: Boolean,
     playerConnection: PlayerConnection,
     colors: MiniPlayerContentColors,
@@ -539,25 +557,33 @@ fun NewMiniPlayerContent(
     val playbackState by playerConnection.playbackState.collectAsStateWithLifecycle()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
     val togetherSessionState by playerConnection.service.togetherSessionState.collectAsStateWithLifecycle()
+    val canSkipPrevious by playerConnection.canSkipPrevious.collectAsStateWithLifecycle()
     val canSkipNext by playerConnection.canSkipNext.collectAsStateWithLifecycle()
 
     val isLoading = playbackState == Player.STATE_BUFFERING
-    val progress by rememberUpdatedState(
-        if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
-    )
+    val progressProvider =
+        remember(position, duration) {
+            { if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f }
+        }
 
     Box(
         modifier =
             Modifier
                 .fillMaxSize()
                 .drawWithCache {
-                    val trackHeight = 2.dp.toPx()
-                    val horizontalInset = 12.dp.toPx()
-                    val y = size.height - trackHeight - 1.dp.toPx()
-                    val cornerRadius = CornerRadius(trackHeight / 2f)
-                    val trackWidth = (size.width - horizontalInset * 2f).coerceAtLeast(0f)
+                    val trackHeight = 2.5.dp.toPx()
+                    val horizontalInset = 18.dp.toPx()
+                    val y = size.height - trackHeight
+                    val cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
+                    val activeBrush =
+                        Brush.horizontalGradient(
+                            0f to colors.progress.copy(alpha = 0.72f),
+                            0.75f to colors.progress,
+                            1f to Color.White.copy(alpha = 0.92f),
+                        )
                     onDrawWithContent {
                         drawContent()
+                        val trackWidth = (size.width - horizontalInset * 2f).coerceAtLeast(0f)
                         if (trackWidth > 0f) {
                             drawRoundRect(
                                 color = colors.progressTrack,
@@ -565,15 +591,12 @@ fun NewMiniPlayerContent(
                                 size = Size(trackWidth, trackHeight),
                                 cornerRadius = cornerRadius,
                             )
-                            val playedWidth = trackWidth * progress
-                            if (playedWidth > 0f) {
-                                val x =
-                                    if (layoutDirection == LayoutDirection.Rtl) size.width - horizontalInset - playedWidth
-                                    else horizontalInset
+                            val fraction = progressProvider().coerceIn(0f, 1f)
+                            if (fraction > 0f) {
                                 drawRoundRect(
-                                    color = colors.progress,
-                                    topLeft = Offset(x, y),
-                                    size = Size(playedWidth, trackHeight),
+                                    brush = activeBrush,
+                                    topLeft = Offset(horizontalInset, y),
+                                    size = Size(trackWidth * fraction, trackHeight),
                                     cornerRadius = cornerRadius,
                                 )
                             }
@@ -590,7 +613,9 @@ fun NewMiniPlayerContent(
         ) {
             MiniPlayerArtwork(
                 mediaMetadata = mediaMetadata,
+                progress = progressProvider,
                 isLoading = isLoading,
+                isPlaying = isPlaying,
                 colors = colors,
             )
 
@@ -624,6 +649,7 @@ fun NewMiniPlayerContent(
             MiniPlayerTransportControls(
                 isPlaying = isPlaying,
                 playbackState = playbackState,
+                canSkipPrevious = canSkipPrevious,
                 canSkipNext = canSkipNext,
                 playerConnection = playerConnection,
                 colors = colors,

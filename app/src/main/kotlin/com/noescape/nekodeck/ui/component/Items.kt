@@ -160,22 +160,22 @@ inline fun ListItem(
     val highlighted = isActive && showActiveContainer
     val titleColor =
         when {
-            highlighted -> colors.onPrimaryContainer
             isActive -> colors.primary
             else -> colors.onSurface
         }
-    val supportingColor = if (highlighted) colors.onPrimaryContainer else colors.onSurfaceVariant
+    val supportingColor = colors.onSurfaceVariant
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             modifier
+                .pressScale(0.985f)
                 .focusable()
                 .height(ListItemHeight)
                 .padding(horizontal = 12.dp, vertical = 2.dp)
                 .then(
                     if (highlighted) {
-                        Modifier.background(colors.primaryContainer, NekoDeckActiveRowShape)
+                        Modifier.background(colors.primary.copy(alpha = 0.08f), NekoDeckActiveRowShape)
                     } else {
                         Modifier
                     },
@@ -257,11 +257,13 @@ fun GridItem(
             (
                 if (fillMaxWidth) {
                     modifier
+                        .pressScale()
                         .focusable()
                         .padding(horizontal = 6.dp, vertical = 6.dp)
                         .fillMaxWidth()
                 } else {
                     modifier
+                        .pressScale()
                         .focusable()
                         .padding(horizontal = 6.dp, vertical = 6.dp)
                         .width(GridThumbnailHeight * thumbnailRatio)
@@ -944,23 +946,11 @@ fun LibraryPinnedCollectionTile(
 ) {
     Card(
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         modifier = modifier,
     ) {
         Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(
-                            colors =
-                                listOf(
-                                    accentColor.copy(alpha = 0.28f),
-                                    MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    MaterialTheme.colorScheme.surfaceContainerLow,
-                                ),
-                        ),
-                    ),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -970,7 +960,7 @@ fun LibraryPinnedCollectionTile(
                         .padding(14.dp),
             ) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.76f),
+                    color = accentColor.copy(alpha = 0.14f),
                     shape = CircleShape,
                 ) {
                     Icon(
@@ -1017,7 +1007,7 @@ fun LibraryPlaylistFeatureCard(
     val thumbnailSize = LibraryCardThumbnailSize
     val thumbnailShape = MaterialTheme.shapes.medium
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         shape = shape,
         modifier = modifier,
     ) {
@@ -1026,7 +1016,7 @@ fun LibraryPlaylistFeatureCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
         ) {
             PlaylistThumbnail(
                 thumbnails = playlist.thumbnails,
@@ -1093,9 +1083,9 @@ fun LibraryAlbumSpotlightCard(
             CardDefaults.cardColors(
                 containerColor =
                     if (isActive) {
-                        MaterialTheme.colorScheme.secondaryContainer
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
+                        Color.Transparent
                     },
             ),
         modifier = modifier,
@@ -1105,7 +1095,7 @@ fun LibraryAlbumSpotlightCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
         ) {
             Box(modifier = Modifier.size(LibraryCardThumbnailSize)) {
                 LocalThumbnail(
@@ -1139,7 +1129,7 @@ fun LibraryAlbumSpotlightCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color =
                         if (isActive) {
-                            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                            MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
@@ -1167,7 +1157,7 @@ fun LibraryArtistSpotlightCard(
 ) {
     Card(
         shape = shape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         modifier = modifier,
     ) {
         Row(
@@ -1175,7 +1165,7 @@ fun LibraryArtistSpotlightCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
         ) {
             LocalThumbnail(
                 thumbnailUrl = artist.artist.thumbnailUrl,

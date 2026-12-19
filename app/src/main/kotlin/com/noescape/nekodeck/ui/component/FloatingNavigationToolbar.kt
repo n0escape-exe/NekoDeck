@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -44,6 +45,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -79,9 +82,10 @@ fun FloatingNavigationToolbar(
     val hasSearch = Screens.Search in items
     val appleMusicMode = navigationBarMode == NavigationBarMode.APPLE_MUSIC
     val surfaceStyle = if (appleMusicMode) NavigationBarBackgroundStyle.GLASS else backgroundStyle
-    val shape = if (appleMusicMode) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large
-    val activeShape = MaterialTheme.shapes.medium
-    val activeColor = MaterialTheme.colorScheme.primaryContainer
+    // iOS tab bars are fully rounded capsules with a translucent, neutral selection pill.
+    val shape: Shape = CircleShape
+    val activeShape: Shape = CircleShape
+    val activeColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
     val reducedMotion = LocalAnimationsDisabled.current
     val selectedIndex = primaryTabs.indexOfFirst(isSelected)
     val indicatorPosition = remember(primaryTabs) { Animatable(selectedIndex.coerceAtLeast(0).toFloat()) }
@@ -93,7 +97,7 @@ fun FloatingNavigationToolbar(
     LaunchedEffect(selectedIndex, reducedMotion, indicatorPosition) {
         if (selectedIndex >= 0) {
             if (reducedMotion) indicatorPosition.snapTo(selectedIndex.toFloat())
-            else indicatorPosition.animateTo(selectedIndex.toFloat(), SonoraMotion.navigationSpring())
+            else indicatorPosition.animateTo(selectedIndex.toFloat(), SonoraMotion.sharedElementSpring())
         }
     }
 
@@ -169,8 +173,12 @@ fun FloatingNavigationToolbar(
                                         if (alpha > 0f) {
                                             val index = indicatorPosition.value.coerceIn(0f, primaryTabs.lastIndex.toFloat())
                                             val slot = if (layoutDirection == LayoutDirection.Rtl) primaryTabs.lastIndex - index else index
+                                            // Stretch along the direction of travel, then settle, like iOS 26.
+                                            val stretch = 1f + (kotlin.math.abs(indicatorPosition.velocity) * 0.035f).coerceAtMost(0.3f)
                                             translate(left = slotWidth * slot) {
-                                                drawOutline(outline, activeColor, alpha = alpha)
+                                                scale(stretch, 1f, pivot = Offset(slotWidth / 2f, size.height / 2f)) {
+                                                    drawOutline(outline, activeColor, alpha = alpha)
+                                                }
                                             }
                                         }
                                     }

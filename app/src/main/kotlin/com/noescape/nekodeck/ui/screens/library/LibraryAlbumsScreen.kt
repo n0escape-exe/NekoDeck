@@ -381,7 +381,6 @@ fun LibraryAlbumsScreen(
                                     Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(36.dp))
-                                        .background(MaterialTheme.colorScheme.primaryContainer)
                                         .combinedClickable(
                                             onClick = { navController.openLibraryAlbum(album) },
                                             onLongClick = {
@@ -427,14 +426,14 @@ fun LibraryAlbumsScreen(
                                             Text(
                                                 text = album.album.title,
                                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                color = MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
                                                 text = album.artists.joinToString(", ") { it.name },
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -490,7 +489,7 @@ fun LibraryAlbumsScreen(
                                             Icon(
                                                 painter = painterResource(id = R.drawable.more_vert),
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                tint = MaterialTheme.colorScheme.onSurface,
                                             )
                                         }
                                     }
@@ -593,7 +592,7 @@ fun LibraryAlbumsScreen(
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = playerAwareBottomPadding),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     if (albums.isEmpty()) {
@@ -613,7 +612,6 @@ fun LibraryAlbumsScreen(
                                 Modifier
                                     .fillMaxWidth()
                                     .clip(MaterialTheme.shapes.large)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                     .combinedClickable(
                                         onClick = { navController.openLibraryAlbum(album) },
                                         onLongClick = {
@@ -626,7 +624,7 @@ fun LibraryAlbumsScreen(
                                                 )
                                             }
                                         },
-                                    ).padding(10.dp),
+                                    ).padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ItemThumbnail(
@@ -678,6 +676,11 @@ fun LibraryAlbumsScreen(
                                 )
                             }
                         }
+                        androidx.compose.material3.HorizontalDivider(
+                            modifier = Modifier.padding(start = 82.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        )
                     }
                 }
             }

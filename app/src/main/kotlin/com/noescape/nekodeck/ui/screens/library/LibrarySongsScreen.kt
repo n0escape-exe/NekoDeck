@@ -325,7 +325,6 @@ fun LibrarySongsScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(28.dp))
-                                .background(MaterialTheme.colorScheme.secondaryContainer)
                                 .padding(20.dp),
                     ) {
                         Column {
@@ -338,7 +337,7 @@ fun LibrarySongsScreen(
                                     Text(
                                         text = stringResource(R.string.your_collection),
                                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     val songsCountText = pluralStringResource(R.plurals.n_song, songs.size, songs.size)
@@ -350,7 +349,7 @@ fun LibrarySongsScreen(
                                                 songsCountText
                                             },
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
 
@@ -409,24 +408,22 @@ fun LibrarySongsScreen(
                     val rowColor = if (isActive) {
                         rememberArtworkCardColor(
                             thumbnailUrl = song.song.thumbnailUrl,
-                            fallbackColor = MaterialTheme.colorScheme.primaryContainer,
-                        )
+                            fallbackColor = MaterialTheme.colorScheme.primary,
+                        ).copy(alpha = 0.08f)
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
+                        androidx.compose.ui.graphics.Color.Transparent
                     }
 
-                    // Issue 6: divider between cards visible in pure black dark theme
-                    val showDivider = isDarkTheme && pureBlack && index > 0
-                    if (showDivider) {
+                    if (index > 0) {
                         HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f),
+                            modifier = Modifier.padding(start = 76.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                             thickness = 0.5.dp,
                         )
                     }
 
                     val rowShape = if (isActive) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large
-                    val topPadding = if (index == 0 || showDivider) 0.dp else 8.dp
+                    val topPadding = 0.dp
 
                     Row(
                         modifier =
@@ -459,7 +456,7 @@ fun LibrarySongsScreen(
                                             )
                                         }
                                     },
-                                ).padding(12.dp),
+                                ).padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         // Thumbnail — fully circular when active
@@ -478,7 +475,7 @@ fun LibrarySongsScreen(
 
                         Spacer(modifier = Modifier.width(14.dp))
 
-                        // Song Details (Issue 7: onPrimaryContainer on active dynamic background for legibility)
+                        // Song Details (Issue 7: onSurface on active dynamic background for legibility)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = song.song.title,
@@ -487,7 +484,7 @@ fun LibrarySongsScreen(
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 16.sp,
                                     ),
-                                color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                color = if (isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -497,7 +494,7 @@ fun LibrarySongsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color =
                                     if (isActive) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                                     } else {
                                         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.60f)
                                     },
@@ -515,7 +512,7 @@ fun LibrarySongsScreen(
                                 Icon(
                                     painter = painterResource(id = R.drawable.graphic_eq),
                                     contentDescription = stringResource(R.string.playing_desc),
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -538,7 +535,7 @@ fun LibrarySongsScreen(
                                         ),
                                     color =
                                         if (isActive) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                            MaterialTheme.colorScheme.onSurface
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },

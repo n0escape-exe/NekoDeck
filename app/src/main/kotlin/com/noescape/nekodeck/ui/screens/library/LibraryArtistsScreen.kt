@@ -186,7 +186,6 @@ fun LibraryArtistsScreen(
                                 .weight(1.3f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(36.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer)
                                 .clickable {
                                     navController.navigateToArtist(topArtist.id)
                                 }.padding(16.dp),
@@ -227,7 +226,7 @@ fun LibraryArtistsScreen(
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
                             }
@@ -286,7 +285,7 @@ fun LibraryArtistsScreen(
                                     Icon(
                                         painter = painterResource(id = R.drawable.more_vert),
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(16.dp),
                                     )
                                 }
@@ -301,7 +300,6 @@ fun LibraryArtistsScreen(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(36.dp))
-                                .background(MaterialTheme.colorScheme.secondaryContainer)
                                 .clickable {
                                     filter = if (filter == ArtistFilter.LIKED) ArtistFilter.LIBRARY else ArtistFilter.LIKED
                                 }.padding(16.dp),
@@ -320,7 +318,7 @@ fun LibraryArtistsScreen(
                                 Text(
                                     text = stringResource(R.string.artists),
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Icon(
                                     painter = painterResource(id = R.drawable.arrow_forward),
@@ -341,7 +339,7 @@ fun LibraryArtistsScreen(
                                 Text(
                                     text = stringResource(R.string.total_label),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.6f),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                                 )
                             }
                         }
@@ -525,7 +523,6 @@ fun LibraryArtistsScreen(
                         Modifier
                             .fillMaxWidth()
                             .clip(MaterialTheme.shapes.extraLarge)
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
                             .combinedClickable(
                                 onClick = { navController.navigateToArtist(artist.id) },
                                 onLongClick = {

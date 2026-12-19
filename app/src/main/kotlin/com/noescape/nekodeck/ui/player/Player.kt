@@ -110,7 +110,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
@@ -209,6 +208,7 @@ import com.noescape.nekodeck.constants.ThumbnailCornerRadiusKey
 import com.noescape.nekodeck.extensions.metadata
 import com.noescape.nekodeck.extensions.togglePlayPause
 import com.noescape.nekodeck.models.MediaMetadata
+import com.noescape.nekodeck.ui.component.heartPop
 import com.noescape.nekodeck.ui.component.BottomSheet
 import com.noescape.nekodeck.ui.component.BottomSheetState
 import com.noescape.nekodeck.ui.component.LocalBottomSheetPageState
@@ -242,8 +242,7 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 private const val SeekbarSettleToleranceMs = 1_500L
-private const val V8BackdropArtworkSizePx = 320
-private const val SharedCoverArtworkSizePx = 480
+private const val V8BackdropArtworkSizePx = 480
 
 @Stable
 internal class DeviceMusicVolumeController(
@@ -554,10 +553,9 @@ fun BottomSheetPlayer(
         }
     }
 
-    LaunchedEffect(playerSwapState.displayUrl, playerBackground, playerDesignStyle, fallbackColor, showExpandedPlayer, aodModeEnabled, backdropEnabled) {
+    LaunchedEffect(playerSwapState.displayUrl, playerBackground, playerDesignStyle, fallbackColor, showExpandedPlayer, aodModeEnabled) {
         if (!showExpandedPlayer || aodModeEnabled) return@LaunchedEffect
-        if ((playerDesignStyle == PlayerDesignStyle.V8 && backdropEnabled) ||
-            playerDesignStyle == PlayerDesignStyle.V9 || playerDesignStyle == PlayerDesignStyle.V10 ||
+        if (playerDesignStyle == PlayerDesignStyle.V9 || playerDesignStyle == PlayerDesignStyle.V10 ||
             playerBackground == PlayerBackgroundStyle.GRADIENT || playerBackground == PlayerBackgroundStyle.COLORING ||
             playerBackground == PlayerBackgroundStyle.BLUR_GRADIENT ||
             playerBackground == PlayerBackgroundStyle.GLOW ||
@@ -1286,8 +1284,7 @@ fun BottomSheetPlayer(
             playerDesignStyle != PlayerDesignStyle.V9 &&
             playerDesignStyle != PlayerDesignStyle.V10
         ) {
-            val captureArtworkGlass = useTransportDeck && playerBackground != PlayerBackgroundStyle.DEFAULT && !disableBlur
-            Box(Modifier.fillMaxSize().then(if (captureArtworkGlass) Modifier.hazeSource(playerGlassState) else Modifier)) {
+            Box(Modifier.fillMaxSize().then(if (useTransportDeck && !disableBlur) Modifier.hazeSource(playerGlassState) else Modifier)) {
             PlayerBackground(
                 playerBackground = playerBackground,
                 mediaMetadata = mediaMetadata,
@@ -1418,11 +1415,18 @@ fun BottomSheetPlayer(
                     Box(
                         modifier = Modifier.fillMaxSize(),
                     ) {
+                        val v8SwapState =
+                            rememberThumbnailSwapState(
+                                videoId = mediaMetadata?.id,
+                                ytmUrl = mediaMetadata?.thumbnailUrl,
+                                lowDataMode = lowDataModeActive,
+                                isMusicVideo = mediaMetadata?.isMusicVideo ?: false,
+                            )
                         V8PlayerBackdrop(
-                            thumbnailUrl = playerSwapState.displayUrl,
+                            thumbnailUrl = v8SwapState.displayUrl,
                             backdropBlurAmount = backdropBlurAmount,
                             gradientColors = gradientColors,
-                            enabled = backdropEnabled,
+                            glassAvailable = backdropEnabled && !disableBlur,
                         )
 
                         enrichedMetadata?.let { metadata ->
@@ -1709,11 +1713,18 @@ fun BottomSheetPlayer(
                     Box(
                         modifier = Modifier.fillMaxSize(),
                     ) {
+                        val v8SwapState =
+                            rememberThumbnailSwapState(
+                                videoId = mediaMetadata?.id,
+                                ytmUrl = mediaMetadata?.thumbnailUrl,
+                                lowDataMode = lowDataModeActive,
+                                isMusicVideo = mediaMetadata?.isMusicVideo ?: false,
+                            )
                         V8PlayerBackdrop(
-                            thumbnailUrl = playerSwapState.displayUrl,
+                            thumbnailUrl = v8SwapState.displayUrl,
                             backdropBlurAmount = backdropBlurAmount,
                             gradientColors = gradientColors,
-                            enabled = backdropEnabled,
+                            glassAvailable = backdropEnabled && !disableBlur,
                         )
 
                         enrichedMetadata?.let { metadata ->
@@ -2042,8 +2053,11 @@ internal class PlayerCoverTransition(
     private val imageState: State<AsyncImagePainter.State>,
 ) {
     private var miniBounds by mutableStateOf<Rect?>(null)
-    private var fullBounds by mutableStateOf<Rect?>(null)
+    // The full cover is measured before its own paused scale, but inside the sheet's entrance scale.
+    private var fullCover by mutableStateOf<FullCover?>(null)
     private var hostBounds by mutableStateOf<Rect?>(null)
+
+    private data class FullCover(val bounds: Rect, val parentScale: Float)
 
     private fun sheetOffsetPx(at: androidx.compose.ui.unit.Dp) =
         with(density) { (sheet.expandedBound - at).roundToPx().coerceAtLeast(0).toFloat() }
@@ -2068,8 +2082,12 @@ internal class PlayerCoverTransition(
 
     val fullArtworkBounds = Modifier.onGloballyPositioned { coordinates ->
         val bounds = coordinates.coverBounds()
-        if (!bounds.isEmpty) {
-            fullBounds = bounds.translate(0f, -sheetOffsetPx(sheet.value))
+        val measuredWidth = coordinates.size.width
+        if (!bounds.isEmpty && measuredWidth > 0) {
+            fullCover = FullCover(
+                bounds.translate(0f, -sheetOffsetPx(sheet.value)),
+                bounds.width / measuredWidth,
+            )
         }
     }
 
@@ -2077,21 +2095,25 @@ internal class PlayerCoverTransition(
 
     private fun canDrawOverlay(): Boolean =
         sheet.motionProgress > 0.001f && sheet.motionProgress < 0.999f &&
-            miniBounds != null && fullBounds != null && hostBounds?.isEmpty == false &&
+            miniBounds != null && fullCover != null && hostBounds?.isEmpty == false &&
             imageState.value is AsyncImagePainter.State.Success
 
     fun frame(): CoverFrame? {
         if (!canDrawOverlay()) return null
         val start = miniBounds ?: return null
-        val end = fullBounds ?: return null
+        val cover = fullCover ?: return null
         val host = hostBounds ?: return null
         val painter = (imageState.value as? AsyncImagePainter.State.Success)?.painter ?: return null
         val progress = sheet.motionProgress
+        // The expanded content scales around its bottom center in BottomSheet.
+        val pivot = Offset(host.center.x, host.bottom)
+        val topLeft = pivot + (cover.bounds.topLeft - pivot) / cover.parentScale
+        val bottomRight = pivot + (cover.bounds.bottomRight - pivot) / cover.parentScale
         val bounds = Rect(
-            lerp(start.left, end.left, progress) - host.left,
-            lerp(start.top, end.top, progress) - host.top,
-            lerp(start.right, end.right, progress) - host.left,
-            lerp(start.bottom, end.bottom, progress) - host.top,
+            lerp(start.left, topLeft.x, progress) - host.left,
+            lerp(start.top, topLeft.y, progress) - host.top,
+            lerp(start.right, bottomRight.x, progress) - host.left,
+            lerp(start.bottom, bottomRight.y, progress) - host.top,
         )
         val radius = with(density) { lerp(MiniSharedCoverRadius.toPx(), FullSharedCoverRadius.toPx(), progress) }
         return CoverFrame(bounds, radius, painter)
@@ -2107,7 +2129,7 @@ private fun rememberPlayerCoverTransition(
     artworkUrl: String?,
 ): PlayerCoverTransition {
     val density = LocalDensity.current
-    val request = rememberOfflineArtworkImageRequest(artworkUrl, SharedCoverArtworkSizePx)
+    val request = rememberOfflineArtworkImageRequest(artworkUrl, V8BackdropArtworkSizePx)
     return key(mediaId, request) {
         val image = rememberAsyncImagePainter(model = request, contentScale = ContentScale.Crop)
         val imageState = image.state.collectAsState()
@@ -2117,7 +2139,6 @@ private fun rememberPlayerCoverTransition(
 
 @Composable
 private fun PlayerCoverOverlay(transition: PlayerCoverTransition) {
-    val clipping = remember { Path() }
     Canvas(Modifier.fillMaxSize().then(transition.overlayBounds)) {
         val frame = transition.frame() ?: return@Canvas
         val bounds = frame.bounds
@@ -2130,8 +2151,7 @@ private fun PlayerCoverOverlay(transition: PlayerCoverTransition) {
             } else {
                 bounds.size
             }
-        clipping.reset()
-        clipping.addRoundRect(RoundRect(bounds, CornerRadius(frame.radius)))
+        val clipping = Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(frame.radius))) }
         clipPath(clipping) {
             translate(bounds.center.x - destination.width / 2f, bounds.center.y - destination.height / 2f) {
                 with(painter) { draw(destination) }
@@ -2216,68 +2236,58 @@ private fun V8PlayerBackdrop(
     thumbnailUrl: String?,
     backdropBlurAmount: Int,
     gradientColors: List<Color>,
-    enabled: Boolean,
+    glassAvailable: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val base = colors.scrim
-    val showArtwork = enabled && thumbnailUrl != null && LocalVisualEffects.current != VisualEffects.Tonal
-    val topTint = gradientColors.firstOrNull() ?: colors.primary
-    val middleTint = gradientColors.getOrElse(1) { topTint }
-    val tint = remember(base, topTint, middleTint, showArtwork) {
-        Brush.verticalGradient(
-            0f to lerpColor(base, topTint, 0.36f).copy(alpha = if (showArtwork) 0.52f else 1f),
-            0.52f to lerpColor(base, middleTint, 0.22f).copy(alpha = if (showArtwork) 0.68f else 1f),
-            1f to base,
+    val reducedMotion = LocalAnimationsDisabled.current
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    var currentUrl by remember(thumbnailUrl) {
+        mutableStateOf(
+            thumbnailUrl?.resize(
+                width = V8BackdropArtworkSizePx,
+                height = V8BackdropArtworkSizePx,
+                maxresAllowed = true,
+                ytimgResizePolicy = YtimgResizePolicy.AllowAnyAspect,
+            ),
         )
     }
+    val scrim = remember(gradientColors) {
+        Brush.verticalGradient(*com.noescape.nekodeck.ui.theme.PlayerBackgroundColorUtils.buildV8ScrimStops(gradientColors))
+    }
 
-    Box(Modifier.fillMaxSize().background(base)) {
-        if (showArtwork) {
-            var artworkUrl by remember(thumbnailUrl) {
-                mutableStateOf(
-                    thumbnailUrl?.resize(
-                        width = V8BackdropArtworkSizePx,
-                        height = V8BackdropArtworkSizePx,
-                        maxresAllowed = true,
-                        ytimgResizePolicy = YtimgResizePolicy.AllowAnyAspect,
-                    ),
-                )
-            }
-            if (backdropBlurAmount > 0) {
-                com.noescape.nekodeck.ui.component.CachedBlurredArtwork(
-                    model = artworkUrl,
-                    blurIntensity = (backdropBlurAmount.coerceIn(0, 100) / 100f).coerceAtLeast(0.15f),
-                    modifier = Modifier.matchParentSize(),
-                    alpha = 0.7f,
-                    crossfadeMillis = 220,
-                )
-            } else {
-                val reducedMotion = LocalAnimationsDisabled.current
-                Crossfade(
-                    targetState = artworkUrl,
-                    animationSpec = if (reducedMotion) snap() else tween(durationMillis = 220),
-                    label = "playerBackdrop",
-                    modifier = Modifier.matchParentSize(),
-                ) { url ->
-                    val request = rememberOfflineArtworkImageRequest(url, V8BackdropArtworkSizePx)
-                    if (request != null) {
+    Box(modifier.fillMaxSize().background(surfaceColor)) {
+        if (glassAvailable && currentUrl != null) {
+            Crossfade(
+                targetState = currentUrl,
+                animationSpec = if (reducedMotion) snap() else tween(durationMillis = 300),
+                label = "v8BackdropCrossfade",
+                modifier = Modifier.matchParentSize(),
+            ) { url ->
+                val request = rememberOfflineArtworkImageRequest(url, V8BackdropArtworkSizePx)
+                if (request != null) {
+                    if (backdropBlurAmount > 0) {
+                        com.noescape.nekodeck.ui.component.CachedBlurredArtwork(
+                            model = url,
+                            blurIntensity = (backdropBlurAmount.coerceIn(0, 100) / 100f).coerceAtLeast(0.15f),
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
                         AsyncImage(
                             model = request,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            alpha = 0.7f,
                             modifier = Modifier.fillMaxSize(),
                             onState = { state ->
-                                if (state is AsyncImagePainter.State.Error && artworkUrl == url) {
-                                    getNextFallbackUrl(url)?.let { artworkUrl = it }
+                                if (state is coil3.compose.AsyncImagePainter.State.Error) {
+                                    getNextFallbackUrl(url)?.let { currentUrl = it }
                                 }
                             },
                         )
                     }
                 }
             }
+            Box(Modifier.matchParentSize().background(scrim))
         }
-        if (enabled) Box(Modifier.matchParentSize().background(tint))
     }
 }
 
@@ -2439,6 +2449,7 @@ private fun LittlePlayerContent(
                         },
                     modifier =
                         Modifier
+                            .heartPop(liked)
                             .size(iconSize)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },

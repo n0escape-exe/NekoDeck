@@ -78,6 +78,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -350,13 +351,7 @@ fun QuickPicksSection(
                             Modifier
                                 .fillMaxSize()
                                 .maskClip(MaterialTheme.shapes.extraLarge)
-                                .maskBorder(
-                                    BorderStroke(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
-                                    ),
-                                    MaterialTheme.shapes.extraLarge,
-                                ).focusable()
+                                .focusable()
                                 .combinedClickable(
                                     onClick = {
                                         if (isActive) {
@@ -584,13 +579,7 @@ fun RemoteQuickPicksSection(
                             Modifier
                                 .fillMaxSize()
                                 .maskClip(MaterialTheme.shapes.extraLarge)
-                                .maskBorder(
-                                    BorderStroke(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
-                                    ),
-                                    MaterialTheme.shapes.extraLarge,
-                                ).focusable()
+                                .focusable()
                                 .combinedClickable(
                                     onClick = {
                                         if (isActive) {
@@ -908,12 +897,11 @@ fun SpeedDialSection(
     val motionScheme = MaterialTheme.motionScheme
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.86f),
+        color = Color.Transparent,
         shape = MaterialTheme.shapes.large,
-        tonalElevation = 1.dp,
         modifier =
             modifier
-                .padding(horizontal = 12.dp)
+                .padding(horizontal = 4.dp)
                 .fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(vertical = 12.dp)) {
@@ -1116,7 +1104,6 @@ private fun SpeedDialRandomTile(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         shape = MaterialTheme.shapes.large,
-        tonalElevation = 2.dp,
         modifier =
             modifier
                 .aspectRatio(1f)
@@ -1146,20 +1133,23 @@ private fun QuickPickCaption(title: String, subtitle: String, modifier: Modifier
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)),
+                    ),
+                ).padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 14.dp),
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = Color.White.copy(alpha = 0.75f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1631,9 +1621,8 @@ private fun SimilarDiscoveryDeck(
         }
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = Color.Transparent,
         shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier,
     ) {
         Column(modifier = Modifier.padding(bottom = 8.dp)) {
@@ -1847,13 +1836,12 @@ private fun FeaturedPlaylistCard(
 
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = Color.Transparent,
         modifier = modifier,
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(vertical = 8.dp),
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
