@@ -53,12 +53,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,7 +70,6 @@ import androidx.navigation.NavController
 import com.noescape.nekodeck.LocalPlayerAwareWindowInsets
 import com.noescape.nekodeck.LocalPlayerConnection
 import com.noescape.nekodeck.R
-import com.noescape.nekodeck.constants.HideExplicitKey
 import com.noescape.nekodeck.constants.PureBlackKey
 import com.noescape.nekodeck.constants.SongFilter
 import com.noescape.nekodeck.constants.SongFilterKey
@@ -82,10 +81,9 @@ import com.noescape.nekodeck.extensions.togglePlayPause
 import com.noescape.nekodeck.playback.queues.ListQueue
 import com.noescape.nekodeck.ui.component.ItemThumbnail
 import com.noescape.nekodeck.ui.component.LocalMenuState
+import com.noescape.nekodeck.ui.component.ReportDockScrollTop
 import com.noescape.nekodeck.ui.menu.SongMenu
-import com.noescape.nekodeck.ui.screens.library.rememberArtworkGradient
 import com.noescape.nekodeck.ui.screens.Screens
-import com.noescape.nekodeck.ui.utils.ItemWrapper
 import com.noescape.nekodeck.utils.makeTimeString
 import com.noescape.nekodeck.utils.rememberEnumPreference
 import com.noescape.nekodeck.utils.rememberPreference
@@ -95,7 +93,6 @@ import com.noescape.nekodeck.viewmodels.LibrarySongsViewModel
 @Composable
 fun LibrarySongsScreen(
     navController: NavController,
-    onDeselect: () -> Unit,
     viewModel: LibrarySongsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -114,15 +111,16 @@ fun LibrarySongsScreen(
             SongSortType.CREATE_DATE,
         )
     val (sortDescending, onSortDescendingChange) = rememberPreference(SongSortDescendingKey, true)
-    val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
 
-    val songs by viewModel.allSongs.collectAsStateWithLifecycle()
+    val songCollection by viewModel.allSongs.collectAsStateWithLifecycle()
+    val songs = songCollection.orEmpty()
     val refreshState by viewModel.refreshState.collectAsStateWithLifecycle()
 
     var filter by rememberEnumPreference(SongFilterKey, SongFilter.LIKED)
     val refreshLibrary = remember(viewModel, filter) { { viewModel.refresh(filter) } }
     val onRefreshErrorShown = remember(viewModel) { { viewModel.onRefreshErrorShown() } }
     val lazyListState = rememberLazyListState()
+    ReportDockScrollTop { !lazyListState.canScrollBackward }
     val openSearch = remember(navController) { { navController.navigate(Screens.Search.route) } }
 
     // Issue 2: player-aware bottom padding so content is never hidden behind nav bar + miniplayer
@@ -132,18 +130,7 @@ fun LibrarySongsScreen(
             .asPaddingValues()
             .calculateBottomPadding() + 12.dp
 
-    val wrappedSongs = remember(songs) { songs.map { item -> ItemWrapper(item) }.toMutableList() }
-
-    val filteredSongs =
-        remember(wrappedSongs, hideExplicit) {
-            if (hideExplicit) {
-                wrappedSongs.filter { !it.item.song.explicit }
-            } else {
-                wrappedSongs
-            }
-        }
-
-    val totalDurationSec = remember(filteredSongs) { filteredSongs.sumOf { it.item.song.duration } }
+    val totalDurationSec = remember(songs) { songs.sumOf { it.song.duration } }
     val totalDurationText =
         remember(totalDurationSec) {
             if (totalDurationSec <= 0) {
@@ -172,12 +159,12 @@ fun LibrarySongsScreen(
         modifier = Modifier.fillMaxSize(),
         indicatorOffset = LibraryPullToRefreshIndicatorOffset,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(top = LibraryHeaderContentPadding),
-        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            LibraryCollectionHeading(
+                titleRes = R.string.songs,
+                count = songCollection?.let { pluralStringResource(R.plurals.n_song, it.size, it.size) },
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
             // Sub-Filters Row (All Songs, Downloaded, Liked)
             Row(
                 modifier =
@@ -321,6 +308,10 @@ fun LibrarySongsScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            if (songCollection == null) {
+                LibraryCollectionLoading(R.drawable.music_note, Modifier.padding(horizontal = 24.dp))
+                return@Column
+            }
             LazyColumn(
                 state = lazyListState,
                 // Issue 2: use player-aware window insets for bottom padding
@@ -328,22 +319,14 @@ fun LibrarySongsScreen(
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                // Spotlight Collection Card
-                item(key = "collection_spotlight") {
+                if (songs.isNotEmpty()) item(key = "collection_spotlight", contentType = "song_collection_summary") {
                     Box(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(28.dp))
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors =
-                                            listOf(
-                                                MaterialTheme.colorScheme.secondaryContainer,
-                                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
-                                            ),
-                                    ),
-                                ).padding(20.dp),
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                                .padding(20.dp),
                     ) {
                         Column {
                             Row(
@@ -351,21 +334,14 @@ fun LibrarySongsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = stringResource(R.string.your_collection),
                                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
-                                    val songsCountText =
-                                        if (filteredSongs.size ==
-                                            1
-                                        ) {
-                                            "1 ${stringResource(R.string.song_singular)}"
-                                        } else {
-                                            "${filteredSongs.size} ${stringResource(R.string.songs)}"
-                                        }
+                                    val songsCountText = pluralStringResource(R.plurals.n_song, songs.size, songs.size)
                                     Text(
                                         text =
                                             if (totalDurationText.isNotEmpty()) {
@@ -381,14 +357,12 @@ fun LibrarySongsScreen(
                                 // Play Button inside spotlight
                                 Button(
                                     onClick = {
-                                        if (filteredSongs.isNotEmpty()) {
-                                            playerConnection.playQueue(
-                                                ListQueue(
-                                                    title = context.getString(R.string.queue_all_songs),
-                                                    items = filteredSongs.map { it.item.toMediaItem() },
-                                                ),
-                                            )
-                                        }
+                                        playerConnection.playQueue(
+                                            ListQueue(
+                                                title = context.getString(R.string.queue_all_songs),
+                                                items = songs.map { it.toMediaItem() },
+                                            ),
+                                        )
                                     },
                                     shape = CircleShape,
                                     colors =
@@ -415,10 +389,11 @@ fun LibrarySongsScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                 }
 
-                if (filteredSongs.isEmpty()) {
-                    item(key = "songs_empty", contentType = "library_empty_state") {
-                        LibraryEmptyState(
-                            iconRes = R.drawable.ic_neko_mascot,
+                if (songs.isEmpty()) {
+                    item(key = "songs_empty", contentType = "library_collection_state") {
+                        LibraryCollectionEmpty(
+                            iconRes = R.drawable.music_note,
+                            titleRes = R.string.no_results_found,
                             actionLabelRes = R.string.search_yt_music,
                             onAction = openSearch,
                         )
@@ -426,20 +401,19 @@ fun LibrarySongsScreen(
                 }
 
                 itemsIndexed(
-                    items = filteredSongs,
-                    key = { _, item -> item.item.song.id },
-                ) { index, songWrapper ->
-                    val song = songWrapper.item
+                    items = songs,
+                    key = { _, song -> song.id },
+                    contentType = { _, _ -> "library_song_row" },
+                ) { index, song ->
                     val isActive = song.id == mediaMetadata?.id
-
-                    // Issue 7: active song gets fully rounded shape + artwork-based color
-                    // inactive songs use theme color and are more rounded than before
-                    val activeCardColor =
+                    val rowColor = if (isActive) {
                         rememberArtworkCardColor(
                             thumbnailUrl = song.song.thumbnailUrl,
                             fallbackColor = MaterialTheme.colorScheme.primaryContainer,
                         )
-                    val inactiveCardColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    }
 
                     // Issue 6: divider between cards visible in pure black dark theme
                     val showDivider = isDarkTheme && pureBlack && index > 0
@@ -451,19 +425,17 @@ fun LibrarySongsScreen(
                         )
                     }
 
-                    // Issue 7: Active corners 36.dp, inactive 24.dp
-                    val cornerRadius = if (isActive) 36.dp else 24.dp
+                    val rowShape = if (isActive) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large
                     val topPadding = if (index == 0 || showDivider) 0.dp else 8.dp
 
                     Row(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(top = topPadding, bottom = 0.dp)
-                                .clip(RoundedCornerShape(cornerRadius))
-                                .background(
-                                    if (isActive) activeCardColor else inactiveCardColor,
-                                ).combinedClickable(
+                                .padding(top = topPadding)
+                                .clip(rowShape)
+                                .background(rowColor)
+                                .combinedClickable(
                                     onClick = {
                                         if (song.id == mediaMetadata?.id) {
                                             playerConnection.player.togglePlayPause()
@@ -471,7 +443,7 @@ fun LibrarySongsScreen(
                                             playerConnection.playQueue(
                                                 ListQueue(
                                                     title = context.getString(R.string.queue_all_songs),
-                                                    items = filteredSongs.map { it.item.toMediaItem() },
+                                                    items = songs.map { it.toMediaItem() },
                                                     startIndex = index,
                                                 ),
                                             )

@@ -12,7 +12,6 @@ package com.noescape.nekodeck.ui.component
 import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandIn
@@ -21,7 +20,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
@@ -71,7 +69,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -101,10 +98,8 @@ import androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
 import androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING
 import androidx.media3.exoplayer.offline.Download.STATE_QUEUED
 import coil3.compose.AsyncImage
-import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
-import coil3.toBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -137,8 +132,6 @@ import moe.rukamori.archivetune.innertube.models.SongItem
 import moe.rukamori.archivetune.innertube.models.YTItem
 import com.noescape.nekodeck.models.MediaMetadata
 import com.noescape.nekodeck.playback.queues.LocalAlbumRadio
-import com.noescape.nekodeck.ui.theme.PlayerColorExtractor
-import com.noescape.nekodeck.ui.theme.extractThemeColor
 import com.noescape.nekodeck.ui.utils.YtimgResizePolicy
 import com.noescape.nekodeck.ui.utils.getNextFallbackUrl
 import com.noescape.nekodeck.ui.utils.preferredThumbnailRatio
@@ -151,9 +144,7 @@ import com.noescape.nekodeck.utils.reportException
 import kotlin.math.roundToInt
 
 const val ActiveBoxAlpha = 0.6f
-val NekoDeckActiveRowShape = NekoDeckContinuousShape(20.dp)
-private val NekoDeckGridCardShape = NekoDeckContinuousShape(22.dp)
-private val NekoDeckGridArtworkShape = NekoDeckContinuousShape(16.dp)
+val NekoDeckActiveRowShape = NekoDeckContinuousShape(12.dp)
 
 @Composable
 inline fun ListItem(
@@ -165,24 +156,15 @@ inline fun ListItem(
     isActive: Boolean = false,
     showActiveContainer: Boolean = true,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val highlighted = isActive && showActiveContainer
     val titleColor =
-        if (isActive) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
+        when {
+            highlighted -> colors.onPrimaryContainer
+            isActive -> colors.primary
+            else -> colors.onSurface
         }
-    val subtitleContentColor =
-        if (isActive) {
-            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        }
-    val trailingContentColor =
-        if (isActive) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        }
+    val supportingColor = if (highlighted) colors.onPrimaryContainer else colors.onSurfaceVariant
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -192,13 +174,8 @@ inline fun ListItem(
                 .height(ListItemHeight)
                 .padding(horizontal = 12.dp, vertical = 2.dp)
                 .then(
-                    if (isActive && showActiveContainer) {
-                        Modifier.nekodeckLightweightGlass(
-                            shape = NekoDeckActiveRowShape,
-                            tintColor = MaterialTheme.colorScheme.primaryContainer,
-                            alpha = 0.62f,
-                            rimIntensity = 0.85f,
-                        )
+                    if (highlighted) {
+                        Modifier.background(colors.primaryContainer, NekoDeckActiveRowShape)
                     } else {
                         Modifier
                     },
@@ -221,7 +198,7 @@ inline fun ListItem(
                 color = titleColor,
             )
             if (subtitle != null) {
-                CompositionLocalProvider(LocalContentColor provides subtitleContentColor) {
+                CompositionLocalProvider(LocalContentColor provides supportingColor) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -229,7 +206,7 @@ inline fun ListItem(
                 }
             }
         }
-        CompositionLocalProvider(LocalContentColor provides trailingContentColor) {
+        CompositionLocalProvider(LocalContentColor provides supportingColor) {
             trailingContent()
         }
     }
@@ -255,14 +232,6 @@ fun ListItem(
         if (!subtitle.isNullOrEmpty()) {
             Text(
                 text = subtitle,
-                color =
-                    if (isActive) {
-                        MaterialTheme.colorScheme.onSecondaryContainer.copy(
-                            alpha = 0.7f,
-                        )
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -283,7 +252,6 @@ fun GridItem(
     thumbnailRatio: Float = 1f,
     fillMaxWidth: Boolean = false,
 ) {
-    val hairlineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)
     Column(
         modifier =
             (
@@ -296,14 +264,9 @@ fun GridItem(
                     modifier
                         .focusable()
                         .padding(horizontal = 6.dp, vertical = 6.dp)
-                        .width(GridThumbnailHeight * thumbnailRatio + 16.dp)
+                        .width(GridThumbnailHeight * thumbnailRatio)
                 }
-            ).clip(NekoDeckGridCardShape)
-                .background(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.82f),
-                    shape = NekoDeckGridCardShape,
-                ).border(width = 0.75.dp, color = hairlineColor, shape = NekoDeckGridCardShape)
-                .padding(8.dp),
+            ),
     ) {
         BoxWithConstraints(
             contentAlignment = Alignment.Center,
@@ -315,7 +278,7 @@ fun GridItem(
                         Modifier.height(GridThumbnailHeight)
                     }
                 ).aspectRatio(thumbnailRatio)
-                    .clip(NekoDeckGridArtworkShape),
+                    .clip(MaterialTheme.shapes.medium),
         ) {
             thumbnailContent()
         }
@@ -346,8 +309,7 @@ fun GridItem(
     title = {
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Start,
@@ -357,8 +319,8 @@ fun GridItem(
     subtitle = {
         Text(
             text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.secondary,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1042,9 +1004,6 @@ fun LibraryPinnedCollectionTile(
 }
 
 private val LibraryCardThumbnailSize = 72.dp
-private val LibraryCardGlowElevation = 34.dp
-private const val LibraryCardGlowAmbientAlpha = 0.82f
-private const val LibraryCardGlowSpotAlpha = 0.96f
 
 @Composable
 fun LibraryPlaylistFeatureCard(
@@ -1056,32 +1015,7 @@ fun LibraryPlaylistFeatureCard(
 ) {
     val subtitleText = playlistCountText(playlist = playlist, autoPlaylist = autoPlaylist)
     val thumbnailSize = LibraryCardThumbnailSize
-    val thumbnailShape = RoundedCornerShape(18.dp)
-    val context = LocalContext.current
-    val primaryThumbnailUrl = playlist.thumbnails.getOrNull(0)
-    var extractedGlowColor by remember(primaryThumbnailUrl) { mutableStateOf(Color.Transparent) }
-    val glowColor by animateColorAsState(
-        targetValue = extractedGlowColor,
-        animationSpec = tween(400),
-        label = "playlistItemGlow",
-    )
-    LaunchedEffect(primaryThumbnailUrl) {
-        if (primaryThumbnailUrl == null) return@LaunchedEffect
-        val bitmap =
-            runCatching {
-                context.imageLoader
-                    .execute(
-                        ImageRequest
-                            .Builder(context)
-                            .data(primaryThumbnailUrl)
-                            .size(PlayerColorExtractor.Config.IMAGE_SIZE, PlayerColorExtractor.Config.IMAGE_SIZE)
-                            .allowHardware(false)
-                            .build(),
-                    ).image
-                    ?.toBitmap()
-            }.getOrNull() ?: return@LaunchedEffect
-        extractedGlowColor = withContext(Dispatchers.Default) { bitmap.extractThemeColor() }
-    }
+    val thumbnailShape = MaterialTheme.shapes.medium
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         shape = shape,
@@ -1094,32 +1028,19 @@ fun LibraryPlaylistFeatureCard(
                     .fillMaxWidth()
                     .padding(12.dp),
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(thumbnailSize)
-                        .shadow(
-                            elevation = LibraryCardGlowElevation,
-                            shape = thumbnailShape,
-                            clip = false,
-                            ambientColor = glowColor.copy(alpha = LibraryCardGlowAmbientAlpha),
-                            spotColor = glowColor.copy(alpha = LibraryCardGlowSpotAlpha),
-                        ),
-            ) {
-                PlaylistThumbnail(
-                    thumbnails = playlist.thumbnails,
-                    size = thumbnailSize,
-                    placeHolder = {
-                        Icon(
-                            painter = painterResource(playlistPlaceholderIcon(playlist, autoPlaylist)),
-                            contentDescription = null,
-                            tint = LocalContentColor.current.copy(alpha = 0.8f),
-                            modifier = Modifier.size(thumbnailSize / 2),
-                        )
-                    },
-                    shape = thumbnailShape,
-                )
-            }
+            PlaylistThumbnail(
+                thumbnails = playlist.thumbnails,
+                size = thumbnailSize,
+                placeHolder = {
+                    Icon(
+                        painter = painterResource(playlistPlaceholderIcon(playlist, autoPlaylist)),
+                        contentDescription = null,
+                        tint = LocalContentColor.current.copy(alpha = 0.8f),
+                        modifier = Modifier.size(thumbnailSize / 2),
+                    )
+                },
+                shape = thumbnailShape,
+            )
             Spacer(Modifier.width(16.dp))
             Column(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1166,31 +1087,6 @@ fun LibraryAlbumSpotlightCard(
             album.artists.joinToString { it.name },
             pluralStringResource(R.plurals.n_song, album.album.songCount, album.album.songCount),
         )
-    val context = LocalContext.current
-    var extractedGlowColor by remember(album.album.thumbnailUrl) { mutableStateOf(Color.Transparent) }
-    val glowColor by animateColorAsState(
-        targetValue = extractedGlowColor,
-        animationSpec = tween(400),
-        label = "albumItemGlow",
-    )
-    LaunchedEffect(album.album.thumbnailUrl) {
-        val url = album.album.thumbnailUrl ?: return@LaunchedEffect
-        val bitmap =
-            runCatching {
-                context.imageLoader
-                    .execute(
-                        ImageRequest
-                            .Builder(context)
-                            .data(url)
-                            .size(PlayerColorExtractor.Config.IMAGE_SIZE, PlayerColorExtractor.Config.IMAGE_SIZE)
-                            .allowHardware(false)
-                            .build(),
-                    ).image
-                    ?.toBitmap()
-            }.getOrNull() ?: return@LaunchedEffect
-        extractedGlowColor = withContext(Dispatchers.Default) { bitmap.extractThemeColor() }
-    }
-
     Card(
         shape = shape,
         colors =
@@ -1211,23 +1107,12 @@ fun LibraryAlbumSpotlightCard(
                     .fillMaxWidth()
                     .padding(12.dp),
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(LibraryCardThumbnailSize)
-                        .shadow(
-                            elevation = LibraryCardGlowElevation,
-                            shape = RoundedCornerShape(18.dp),
-                            clip = false,
-                            ambientColor = glowColor.copy(alpha = LibraryCardGlowAmbientAlpha),
-                            spotColor = glowColor.copy(alpha = LibraryCardGlowSpotAlpha),
-                        ),
-            ) {
+            Box(modifier = Modifier.size(LibraryCardThumbnailSize)) {
                 LocalThumbnail(
                     thumbnailUrl = album.album.thumbnailUrl,
                     isActive = isActive,
                     isPlaying = isPlaying,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (onPlay != null) {
@@ -1280,30 +1165,6 @@ fun LibraryArtistSpotlightCard(
     shape: Shape = RoundedCornerShape(26.dp),
     trailingContent: @Composable RowScope.() -> Unit = {},
 ) {
-    val context = LocalContext.current
-    var extractedGlowColor by remember(artist.artist.thumbnailUrl) { mutableStateOf(Color.Transparent) }
-    val glowColor by animateColorAsState(
-        targetValue = extractedGlowColor,
-        animationSpec = tween(400),
-        label = "artistItemGlow",
-    )
-    LaunchedEffect(artist.artist.thumbnailUrl) {
-        val url = artist.artist.thumbnailUrl ?: return@LaunchedEffect
-        val bitmap =
-            runCatching {
-                context.imageLoader
-                    .execute(
-                        ImageRequest
-                            .Builder(context)
-                            .data(url)
-                            .size(PlayerColorExtractor.Config.IMAGE_SIZE, PlayerColorExtractor.Config.IMAGE_SIZE)
-                            .allowHardware(false)
-                            .build(),
-                    ).image
-                    ?.toBitmap()
-            }.getOrNull() ?: return@LaunchedEffect
-        extractedGlowColor = withContext(Dispatchers.Default) { bitmap.extractThemeColor() }
-    }
     Card(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -1316,26 +1177,13 @@ fun LibraryArtistSpotlightCard(
                     .fillMaxWidth()
                     .padding(12.dp),
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(LibraryCardThumbnailSize)
-                        .shadow(
-                            elevation = LibraryCardGlowElevation,
-                            shape = CircleShape,
-                            clip = false,
-                            ambientColor = glowColor.copy(alpha = LibraryCardGlowAmbientAlpha),
-                            spotColor = glowColor.copy(alpha = LibraryCardGlowSpotAlpha),
-                        ),
-            ) {
-                LocalThumbnail(
-                    thumbnailUrl = artist.artist.thumbnailUrl,
-                    isActive = false,
-                    isPlaying = false,
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            LocalThumbnail(
+                thumbnailUrl = artist.artist.thumbnailUrl,
+                isActive = false,
+                isPlaying = false,
+                shape = CircleShape,
+                modifier = Modifier.size(LibraryCardThumbnailSize),
+            )
             Spacer(Modifier.width(16.dp))
             Column(
                 verticalArrangement = Arrangement.spacedBy(6.dp),

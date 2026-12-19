@@ -46,7 +46,6 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
@@ -87,34 +86,21 @@ public fun MediaDetailHero(
     description: String? = null,
     additionalPrimaryActions: (@Composable RowScope.(Color) -> Unit)? = null,
     isToggleAddEnabled: Boolean = true,
+    artworkModifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val surfaceColor = colors.surface
     val artworkBackdrop = thumbnailUrl != null && LocalVisualEffects.current != VisualEffects.Tonal
-    val artRequest = remember(thumbnailUrl) {
-        thumbnailUrl?.resize(
-            width = MediaDetailHeroArtworkSizePx,
-            height = MediaDetailHeroArtworkSizePx,
-            sizeBuckets = MediaDetailHeroArtworkSizeBuckets,
-            ytimgResizePolicy = YtimgResizePolicy.PreserveOriginal,
-        )
-    }
+    val artRequest = rememberMediaDetailArtworkRequest(thumbnailUrl)
     val menuState = LocalMenuState.current
-    val heroContentColor =
-        if (surfaceColor.luminance() > 0.5f) {
-            MaterialTheme.colorScheme.onSurface
-        } else {
-            Color.White
-        }
+    val heroContentColor = colors.onSurface
 
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = MediaDetailHeroMinHeight)
                 .background(surfaceColor),
     ) {
-        val framedArtShape = remember { NekoDeckContinuousShape(28.dp) }
         if (artworkBackdrop) {
             CachedBlurredArtwork(
                 model = artRequest,
@@ -135,7 +121,7 @@ public fun MediaDetailHero(
         Column(
             modifier =
                 Modifier
-                    .align(Alignment.BottomCenter)
+                    .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .widthIn(max = MediaDetailContentMaxWidth)
                     .padding(
@@ -146,32 +132,11 @@ public fun MediaDetailHero(
                     ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(
-                modifier = Modifier.padding(bottom = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(196.dp)
-                        .clip(framedArtShape)
-                        .background(colors.surfaceContainerHigh)
-                        .nekodeckGlassRim(framedArtShape, width = 1.dp, intensity = 0.9f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (artRequest != null) {
-                        val placeholder = painterResource(fallbackIcon)
-                        AsyncImage(
-                            model = artRequest,
-                            contentDescription = null,
-                            error = placeholder,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.matchParentSize(),
-                        )
-                    } else {
-                        Icon(painterResource(fallbackIcon), null, tint = colors.onSurfaceVariant, modifier = Modifier.size(66.dp))
-                    }
-                }
-            }
+            MediaDetailArtwork(
+                model = artRequest,
+                fallbackIcon = fallbackIcon,
+                modifier = Modifier.padding(bottom = 18.dp).then(artworkModifier),
+            )
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineLarge,
@@ -186,7 +151,7 @@ public fun MediaDetailHero(
                 Text(
                     text = it,
                     style = MaterialTheme.typography.titleMedium,
-                    color = heroContentColor.copy(alpha = 0.82f),
+                    color = colors.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -255,6 +220,44 @@ public fun MediaDetailHero(
                 additionalActions = additionalPrimaryActions,
                 isToggleAddEnabled = isToggleAddEnabled,
                 modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun rememberMediaDetailArtworkRequest(thumbnailUrl: String?): String? =
+    remember(thumbnailUrl) {
+        thumbnailUrl?.resize(
+            width = MediaDetailHeroArtworkSizePx,
+            height = MediaDetailHeroArtworkSizePx,
+            sizeBuckets = MediaDetailHeroArtworkSizeBuckets,
+            ytimgResizePolicy = YtimgResizePolicy.PreserveOriginal,
+        )
+    }
+
+@Composable
+internal fun MediaDetailArtwork(
+    model: String?,
+    @DrawableRes fallbackIcon: Int,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val artworkShape = remember { NekoDeckContinuousShape(28.dp) }
+    Box(
+        modifier = modifier
+            .size(232.dp)
+            .clip(artworkShape)
+            .background(colors.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(fallbackIcon), null, tint = colors.onSurfaceVariant, modifier = Modifier.size(60.dp))
+        if (model != null) {
+            AsyncImage(
+                model = model,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
             )
         }
     }
@@ -608,7 +611,6 @@ public fun MediaDetailIconAction(
 
 private const val MediaDetailHeroArtworkSizePx = 1200
 private val MediaDetailHeroArtworkSizeBuckets = listOf(MediaDetailHeroArtworkSizePx)
-private val MediaDetailHeroMinHeight = 560.dp
 private val MediaDetailHorizontalPadding = 24.dp
 private val MediaDetailContentMaxWidth = 720.dp
 private val MediaDetailActionSpacing = 12.dp

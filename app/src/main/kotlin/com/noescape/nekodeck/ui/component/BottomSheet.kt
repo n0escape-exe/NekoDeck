@@ -14,7 +14,6 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.DraggableState
@@ -80,11 +79,8 @@ import com.noescape.nekodeck.LocalAnimationsDisabled
 import com.noescape.nekodeck.ui.theme.SonoraMotion
 import com.noescape.nekodeck.constants.BottomSheetAnimationSpec
 import com.noescape.nekodeck.constants.BottomSheetSoftAnimationSpec
-import com.noescape.nekodeck.constants.ColorOsContentRevealProgress
-import com.noescape.nekodeck.constants.colorOsOpenSpring
 import com.noescape.nekodeck.constants.MiniPlayerHeight
 import com.noescape.nekodeck.constants.NavigationBarHorizontalPadding
-import androidx.compose.ui.graphics.TransformOrigin
 import com.noescape.nekodeck.constants.NavigationBarAnimationSpec
 
 /**
@@ -164,15 +160,8 @@ fun BottomSheet(
                         .then(
                             if (state.playerMotion) {
                                 Modifier.graphicsLayer {
-                                    val p = ((state.motionProgress - ColorOsContentRevealProgress) /
-                                        (1f - ColorOsContentRevealProgress)).coerceIn(0f, 1f)
-                                    if (p < 1f) {
-                                        alpha = p
-                                        val s = 0.94f + 0.06f * p
-                                        scaleX = s
-                                        scaleY = s
-                                        transformOrigin = TransformOrigin(0.5f, 1f)
-                                    }
+                                    val p = ((state.motionProgress - 0.20f) / 0.62f).coerceIn(0f, 1f)
+                                    alpha = p * p * (3f - 2f * p)
                                 }
                             } else {
                                 Modifier.graphicsLayer {
@@ -337,11 +326,11 @@ class BottomSheetState(
     }
 
     fun collapseSoft() {
-        collapse(settleSpec(opening = false, soft = true))
+        collapse(settleSpec(opening = false, soft = true), initialVelocity = animatable.velocity)
     }
 
     fun expandSoft() {
-        expand(settleSpec(opening = true, soft = true))
+        expand(settleSpec(opening = true, soft = true), initialVelocity = animatable.velocity)
     }
 
     fun dismiss(initialVelocity: Dp = 0.dp) {
@@ -375,111 +364,81 @@ class BottomSheetState(
         onDismiss: (() -> Unit)?,
     ) {
         val initialVelocity = with(density) { velocity.toDp() }
-        val spec: AnimationSpec<Dp> = if (animationsDisabled) snap() else SonoraMotion.sheetSpring()
-        if (velocity > 250) {
-            expand(spec, initialVelocity)
-        } else if (velocity < -250) {
-            if (value < collapsedBound && onDismiss != null) {
+        val anchor = sheetReleaseAnchor(
+            value = value.value,
+            dismissed = dismissedBound.value,
+            collapsed = collapsedBound.value,
+            expanded = expandedBound.value,
+            velocity = initialVelocity.value,
+            canDismiss = onDismiss != null,
+        )
+        val spec = settleSpec(opening = anchor == EXPANDED_ANCHOR, soft = true)
+        when (anchor) {
+            EXPANDED_ANCHOR -> expand(spec, initialVelocity)
+            COLLAPSED_ANCHOR -> collapse(spec, initialVelocity)
+            DISMISSED_ANCHOR -> {
                 dismiss(spec, initialVelocity)
-                onDismiss.invoke()
-            } else {
-                collapse(spec, initialVelocity)
-            }
-        } else {
-            val l0 = dismissedBound
-            val l1 = (collapsedBound - dismissedBound) / 2
-            val l2 = (expandedBound - collapsedBound) / 2
-            val l3 = expandedBound
-
-            when (value) {
-                in l0..l1 -> {
-                    if (onDismiss != null) {
-                        dismiss(spec, initialVelocity)
-                        onDismiss.invoke()
-                    } else {
-                        collapse(spec, initialVelocity)
-                    }
-                }
-
-                in l1..l2 -> {
-                    collapse(spec, initialVelocity)
-                }
-
-                in l2..l3 -> {
-                    expand(spec, initialVelocity)
-                }
-
-                else -> {
-                    Unit
-                }
+                onDismiss?.invoke()
             }
         }
     }
 
-    val preUpPostDownNestedScrollConnection
-        get() =
-            object : NestedScrollConnection {
-                var isTopReached = false
+    val preUpPostDownNestedScrollConnection: NestedScrollConnection =
+        object : NestedScrollConnection {
+            private var draggingSheet = false
 
-                override fun onPreScroll(
-                    available: Offset,
-                    source: NestedScrollSource,
-                ): Offset {
-                    if (isExpanded && available.y < 0) {
-                        isTopReached = false
-                    }
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                if (isExpanded && available.y < 0f) draggingSheet = false
+                if (!draggingSheet || available.y >= 0f) return Offset.Zero
 
-                    return if (isTopReached && available.y < 0 && source == NestedScrollSource.UserInput) {
-                        dispatchRawDelta(available.y)
-                        available
-                    } else {
-                        Offset.Zero
-                    }
-                }
-
-                override fun onPostScroll(
-                    consumed: Offset,
-                    available: Offset,
-                    source: NestedScrollSource,
-                ): Offset {
-                    if (!isTopReached) {
-                        isTopReached = consumed.y == 0f && available.y > 0
-                    }
-
-                    return if (isTopReached && source == NestedScrollSource.UserInput) {
-                        dispatchRawDelta(available.y)
-                        available
-                    } else {
-                        Offset.Zero
-                    }
-                }
-
-                override suspend fun onPreFling(available: Velocity): Velocity =
-                    if (isTopReached) {
-                        val velocity = -available.y
-                        performFling(velocity, null)
-
-                        available
-                    } else {
-                        Velocity.Zero
-                    }
-
-                override suspend fun onPostFling(
-                    consumed: Velocity,
-                    available: Velocity,
-                ): Velocity {
-                    isTopReached = false
-                    return Velocity.Zero
-                }
+                dispatchRawDelta(available.y)
+                return Offset(0f, available.y)
             }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y == 0f) return Offset.Zero
+                if (!draggingSheet) draggingSheet = available.y > 0f
+                if (!draggingSheet) return Offset.Zero
+
+                dispatchRawDelta(available.y)
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (!draggingSheet) return Velocity.Zero
+                draggingSheet = false
+                performFling(-available.y, null)
+                return Velocity(0f, available.y)
+            }
+        }
 }
 
 const val EXPANDED_ANCHOR = 2
 const val COLLAPSED_ANCHOR = 1
 const val DISMISSED_ANCHOR = 0
 
-private val PlayerOpenSpring = colorOsOpenSpring<Dp>()
-private val PlayerCloseSpring = spring<Dp>(dampingRatio = 1f, stiffness = 540f)
+private val PlayerOpenSpring = SonoraMotion.sharedElementSpring<Dp>()
+private val PlayerCloseSpring = SonoraMotion.settleSpring<Dp>()
+private val PlayerDockSpring = SonoraMotion.navigationSpring<Dp>()
+
+internal fun sheetReleaseAnchor(
+    value: Float,
+    dismissed: Float,
+    collapsed: Float,
+    expanded: Float,
+    velocity: Float,
+    canDismiss: Boolean,
+): Int {
+    // Project a short distance along the release trajectory. A downward fling
+    // from the full player may collapse it but must never dismiss playback.
+    val projected = value + velocity * 0.12f
+    return when {
+        canDismiss && value < collapsed && projected <= (dismissed + collapsed) / 2f -> DISMISSED_ANCHOR
+        projected > (collapsed + expanded) / 2f -> EXPANDED_ANCHOR
+        else -> COLLAPSED_ANCHOR
+    }
+}
 
 @Composable
 fun rememberBottomSheetState(
@@ -533,7 +492,11 @@ fun rememberBottomSheetState(
     }
 
     key(state) {
-        val animationSpec = if (animationsDisabled) snap() else NavigationBarAnimationSpec
+        val animationSpec = when {
+            animationsDisabled -> snap()
+            playerMotion -> PlayerDockSpring
+            else -> NavigationBarAnimationSpec
+        }
         val animatedCollapsedBound by
             animateDpAsState(
                 targetValue = collapsedBound.coerceIn(state.dismissedBound, state.expandedBound),

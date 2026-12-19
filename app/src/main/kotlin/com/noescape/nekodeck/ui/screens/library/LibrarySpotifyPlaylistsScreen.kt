@@ -27,6 +27,7 @@ import androidx.navigation.NavController
 import com.noescape.nekodeck.LocalPlayerAwareWindowInsets
 import com.noescape.nekodeck.spotify.SpotifyLibraryViewModel
 import com.noescape.nekodeck.ui.component.ExpressivePullToRefreshBox
+import com.noescape.nekodeck.ui.component.ReportDockScrollTop
 import com.noescape.nekodeck.ui.component.SpotifyLikedSongsListItem
 import com.noescape.nekodeck.ui.component.SpotifyLibraryPlaylistListItem
 
@@ -37,6 +38,8 @@ fun LibrarySpotifyPlaylistsScreen(
 ) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val lazyListState = rememberLazyListState()
+    ReportDockScrollTop { !lazyListState.canScrollBackward }
     val playerAwareBottomPadding =
         LocalPlayerAwareWindowInsets.current
             .only(WindowInsetsSides.Bottom)
@@ -50,11 +53,10 @@ fun LibrarySpotifyPlaylistsScreen(
         indicatorOffset = LibraryPullToRefreshIndicatorOffset,
     ) {
         LazyColumn(
-            state = rememberLazyListState(),
+            state = lazyListState,
             contentPadding =
                 PaddingValues(
                     start = 24.dp,
-                    top = LibraryHeaderContentPadding,
                     end = 24.dp,
                     bottom = playerAwareBottomPadding,
                 ),

@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.noescape.nekodeck.LocalAnimationsDisabled
 import com.noescape.nekodeck.LocalPlayerAwareWindowInsets
 import com.noescape.nekodeck.LocalPlayerConnection
 import com.noescape.nekodeck.R
@@ -95,6 +96,7 @@ import com.noescape.nekodeck.ui.menu.YouTubeAlbumMenu
 import com.noescape.nekodeck.ui.menu.YouTubeArtistMenu
 import com.noescape.nekodeck.ui.menu.YouTubePlaylistMenu
 import com.noescape.nekodeck.ui.menu.YouTubeSongMenu
+import com.noescape.nekodeck.ui.theme.SonoraMotion
 import com.noescape.nekodeck.ui.utils.navigateToAlbum
 import com.noescape.nekodeck.ui.utils.navigateToArtist
 import com.noescape.nekodeck.viewmodels.OnlineSearchSort
@@ -110,6 +112,7 @@ fun OnlineSearchResult(
     val menuState = LocalMenuState.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val haptic = LocalHapticFeedback.current
+    val animationsDisabled = LocalAnimationsDisabled.current
     val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
 
@@ -298,7 +301,10 @@ fun OnlineSearchResult(
                             }
                         },
                         onLongClick = longClick,
-                    ).animateItem(),
+                    ).then(
+                        if (animationsDisabled) Modifier
+                        else Modifier.animateItem(placementSpec = SonoraMotion.navigationSpring()),
+                    ),
         )
     }
 

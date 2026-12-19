@@ -35,7 +35,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -192,13 +193,12 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -240,8 +240,6 @@ import com.noescape.nekodeck.ui.theme.rememberDevicePerformanceTier
 import com.noescape.nekodeck.ui.theme.rememberPowerSaveMode
 import com.noescape.nekodeck.ui.theme.rememberThermalThrottled
 import com.noescape.nekodeck.ui.theme.visualEffectsFor
-import com.noescape.nekodeck.constants.colorOsOpenSpring
-import com.noescape.nekodeck.constants.NavigationBarAnimationSpec
 import com.noescape.nekodeck.constants.NavigationBarBackgroundStyle
 import com.noescape.nekodeck.constants.NavigationBarBackgroundStyleKey
 import com.noescape.nekodeck.constants.NavigationBarBottomPadding
@@ -296,7 +294,9 @@ import com.noescape.nekodeck.ui.component.BottomSheetPage
 import com.noescape.nekodeck.ui.component.COLLAPSED_ANCHOR
 import com.noescape.nekodeck.ui.component.DISMISSED_ANCHOR
 import com.noescape.nekodeck.ui.component.EXPANDED_ANCHOR
+import com.noescape.nekodeck.ui.component.DockScrollState
 import com.noescape.nekodeck.ui.component.FloatingNavigationToolbar
+import com.noescape.nekodeck.ui.component.LocalDockScrollState
 import com.noescape.nekodeck.ui.component.IconButton
 import com.noescape.nekodeck.ui.component.LocalBottomSheetPageState
 import com.noescape.nekodeck.ui.component.LocalMenuState
@@ -325,7 +325,9 @@ import com.noescape.nekodeck.ui.screens.search.decodeOnlineSearchQuery
 import com.noescape.nekodeck.ui.screens.search.onlineSearchResultRoute
 import com.noescape.nekodeck.ui.screens.settings.DarkMode
 import com.noescape.nekodeck.ui.screens.settings.NavigationTab
+import com.noescape.nekodeck.ui.screens.library.LocalAlbumArtworkSharedScope
 import com.noescape.nekodeck.ui.theme.ArchiveTuneTheme
+import com.noescape.nekodeck.ui.theme.SonoraMotion
 import com.noescape.nekodeck.ui.theme.ColorSaver
 import com.noescape.nekodeck.ui.theme.DefaultThemeColor
 import com.noescape.nekodeck.ui.theme.extractThemeColor
@@ -359,6 +361,14 @@ import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.days
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun AlbumArtworkTransitionHost(content: @Composable () -> Unit) {
+    SharedTransitionLayout {
+        CompositionLocalProvider(LocalAlbumArtworkSharedScope provides this, content = content)
+    }
+}
 
 @Suppress("DEPRECATION", "ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
 @AndroidEntryPoint
@@ -924,7 +934,9 @@ class MainActivity : ComponentActivity() {
                     themeColor = if (!enableDynamicTheme) customThemeColor else DefaultThemeColor
                     return@LaunchedEffect
                 }
-                playerConnection.service.currentMediaMetadata.collectLatest { song ->
+                playerConnection.service.currentMediaMetadata.distinctUntilChanged { previous, current ->
+                    previous?.thumbnailUrl == current?.thumbnailUrl && (previous == null) == (current == null)
+                }.collectLatest { song ->
                     if (song?.thumbnailUrl != null) {
                         withContext(Dispatchers.Default) {
                             try {
@@ -1052,12 +1064,14 @@ class MainActivity : ComponentActivity() {
                     )
                     val miniPlayerBackgroundStyle by rememberEnumPreference(
                         key = MiniPlayerBackgroundStyleKey,
-                        defaultValue = MiniPlayerBackgroundStyle.GLASS,
+                        defaultValue = MiniPlayerBackgroundStyle.THEME,
                     )
                     val navigationBarMode by rememberEnumPreference(
                         key = NavigationBarModeKey,
                         defaultValue = NavigationBarMode.CONNECTED,
                     )
+                    val dockUsesBackdrop = navigationBarMode == NavigationBarMode.APPLE_MUSIC ||
+                        navigationBarBackgroundStyle != NavigationBarBackgroundStyle.THEME
                     val menuLifecycleOwner = LocalLifecycleOwner.current
                     LaunchedEffect(mainMenuViewModel, navController, menuLifecycleOwner) {
                         menuLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -1181,40 +1195,38 @@ class MainActivity : ComponentActivity() {
 
                     val shouldShowHomeShuffleButton = currentRoute == Screens.Home.route && hasShuffleItems
 
-                    fun getBottomNavPadding(): Dp =
-                        if (shouldShowNavigationBar && !useRail) {
-                            NavigationBarHeight
-                        } else {
-                            0.dp
-                        }
-
                     val floatingBarsBottomPadding = NavigationBarBottomPadding
                     val navVisibleHeight = NavigationBarHeight
-
-                    val bottomNavigationBarHeightState = animateDpAsState(
-                        targetValue = if (shouldShowNavigationBar && !useRail) navVisibleHeight else 0.dp,
-                        animationSpec = if (disableAnimations) snap() else NavigationBarAnimationSpec,
-                        label = "",
-                    )
-                    val bottomNavigationBarHeight by bottomNavigationBarHeightState
+                    val dockSpace = navVisibleHeight + floatingBarsBottomPadding
+                    val dockRouteActive = shouldShowNavigationBar && !useRail
+                    val canHideDock = dockRouteActive &&
+                        (currentRoute == Screens.Home.route || currentRoute == Screens.Library.route)
+                    val dockScrollState = remember(navBackStackEntry, canHideDock, density) {
+                        if (canHideDock) DockScrollState(with(density) { 12.dp.toPx() }) else null
+                    }
+                    val collapsedMiniPlayerBound = bottomInset + MiniPlayerBottomSpacing + MiniPlayerHeight
 
                     val playerBottomSheetState =
                         rememberBottomSheetState(
                             dismissedBound = 0.dp,
                             collapsedBound =
-                                bottomInset +
-                                    (if (shouldShowNavigationBar && !useRail) floatingBarsBottomPadding else 0.dp) +
-                                    getBottomNavPadding() +
-                                    MiniPlayerBottomSpacing +
-                                    MiniPlayerHeight,
+                                collapsedMiniPlayerBound +
+                                    if (dockRouteActive && dockScrollState?.hidden != true) dockSpace else 0.dp,
                             expandedBound = maxHeight,
                             playerMotion = true,
                         )
+                    val dockInViewport by remember(useRail, playerBottomSheetState, collapsedMiniPlayerBound) {
+                        derivedStateOf {
+                            !useRail &&
+                                playerBottomSheetState.collapsedBound > collapsedMiniPlayerBound &&
+                                playerBottomSheetState.progress < 1f
+                        }
+                    }
                     val captureMenuBackdrop = visualEffects != VisualEffects.Tonal &&
                         topAppBarOverflowExpanded
                     val captureDockBackdrop = visualEffects != VisualEffects.Tonal &&
                         !playerBottomSheetState.isExpanded &&
-                        ((!useRail && shouldShowNavigationBar && navigationBarBackgroundStyle != NavigationBarBackgroundStyle.THEME) ||
+                        ((dockInViewport && dockUsesBackdrop) ||
                             (!playerBottomSheetState.isDismissed && when (miniPlayerBackgroundStyle) {
                                 MiniPlayerBackgroundStyle.ACRYLIC, MiniPlayerBackgroundStyle.BLUR, MiniPlayerBackgroundStyle.GLASS -> true
                                 else -> false
@@ -1369,13 +1381,11 @@ class MainActivity : ComponentActivity() {
                         remember(
                             useRail,
                             bottomInset,
-                            shouldShowNavigationBar,
+                            dockRouteActive,
                             playerBottomSheetState.isDismissed,
                         ) {
-                            var bottom = bottomInset
-                            if (shouldShowNavigationBar && !useRail) {
-                                bottom += getBottomNavPadding() + floatingBarsBottomPadding
-                            }
+                            // Reserve the dock inset by route, not by its scroll visibility.
+                            var bottom = bottomInset + if (dockRouteActive) dockSpace else 0.dp
                             if (!playerBottomSheetState.isDismissed) {
                                 bottom += MiniPlayerHeight + MiniPlayerBottomSpacing
                             }
@@ -1706,6 +1716,7 @@ class MainActivity : ComponentActivity() {
                         LocalContentColor provides if (pureBlack) Color.White else contentColorFor(MaterialTheme.colorScheme.surface),
                         LocalPlayerConnection provides playerConnection,
                         LocalPlayerAwareWindowInsets provides playerAwareWindowInsets,
+                        LocalDockScrollState provides dockScrollState,
                         LocalDownloadUtil provides downloadUtil,
                         LocalShimmerTheme provides ShimmerTheme,
                         LocalSyncUtils provides syncUtils,
@@ -2388,28 +2399,10 @@ class MainActivity : ComponentActivity() {
                                     bottomBar = {
                                         Box {
                                             val navigationProximityProvider: () -> Float =
-                                                remember(playerBottomSheetState, bottomNavigationBarHeightState) {
+                                                remember(playerBottomSheetState, collapsedMiniPlayerBound, dockSpace) {
                                                     {
-                                                        val navRatio =
-                                                            (bottomNavigationBarHeightState.value / navVisibleHeight).coerceIn(0f, 1f)
-                                                        val isNavTransitioning =
-                                                            bottomNavigationBarHeightState.value > 0.dp &&
-                                                                bottomNavigationBarHeightState.value < navVisibleHeight
-                                                        val morphThreshold = MiniPlayerHeight + MiniPlayerBottomSpacing
-                                                        val swipeDeviation =
-                                                            if (isNavTransitioning && playerBottomSheetState.targetAnchor == COLLAPSED_ANCHOR) {
-                                                                0.dp
-                                                            } else {
-                                                                playerBottomSheetState.value.let { v ->
-                                                                    if (v < playerBottomSheetState.collapsedBound) {
-                                                                        playerBottomSheetState.collapsedBound - v
-                                                                    } else {
-                                                                        v - playerBottomSheetState.collapsedBound
-                                                                    }
-                                                                }
-                                                            }
-                                                        val sheetPresence = (1f - (swipeDeviation / morphThreshold)).coerceIn(0f, 1f)
-                                                        navRatio * sheetPresence
+                                                        ((playerBottomSheetState.collapsedBound - collapsedMiniPlayerBound) / dockSpace)
+                                                            .coerceIn(0f, 1f)
                                                     }
                                                 }
 
@@ -2424,10 +2417,9 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
 
-                                            if (useRail) return@Box
+                                            if (!dockInViewport) return@Box
 
-                                            val navSlideDistance =
-                                                bottomInset + floatingBarsBottomPadding + navVisibleHeight
+                                            val navSlideDistance = bottomInset + dockSpace
 
                                             Box(
                                                 modifier =
@@ -2435,30 +2427,9 @@ class MainActivity : ComponentActivity() {
                                                         .align(Alignment.BottomCenter)
                                                         .height(navSlideDistance)
                                                         .offset {
-                                                            if (bottomNavigationBarHeight == 0.dp) {
-                                                                IntOffset(
-                                                                    x = 0,
-                                                                    y = navSlideDistance.roundToPx(),
-                                                                )
-                                                            } else {
-                                                                val slideOffset =
-                                                                    navSlideDistance *
-                                                                        playerBottomSheetState.progress.coerceIn(
-                                                                            0f,
-                                                                            1f,
-                                                                        )
-                                                                val hideOffset =
-                                                                    navSlideDistance *
-                                                                        (
-                                                                            1 -
-                                                                                bottomNavigationBarHeight.coerceAtMost(navVisibleHeight) /
-                                                                                navVisibleHeight
-                                                                        )
-                                                                IntOffset(
-                                                                    x = 0,
-                                                                    y = (slideOffset + hideOffset).roundToPx(),
-                                                                )
-                                                            }
+                                                            val sheetPresence = 1f - playerBottomSheetState.progress.coerceIn(0f, 1f)
+                                                            val hiddenFraction = 1f - navigationProximityProvider() * sheetPresence
+                                                            IntOffset(x = 0, y = (navSlideDistance * hiddenFraction).roundToPx())
                                                         },
                                             ) {
                                                 FloatingNavigationToolbar(
@@ -2532,7 +2503,7 @@ class MainActivity : ComponentActivity() {
                                         remember(disableAnimations, navigationItems) {
                                             {
                                                 if (disableAnimations) {
-                                                    fadeIn(tween(0))
+                                                    EnterTransition.None
                                                 } else if ((
                                                         navigationItems.fastAny { it.route == initialState.destination.route } ||
                                                             initialState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true
@@ -2541,7 +2512,8 @@ class MainActivity : ComponentActivity() {
                                                 ) {
                                                     fadeIn(tween(90))
                                                 } else {
-                                                    fadeIn(tween(170)) + slideInHorizontally(animationSpec = colorOsOpenSpring()) { -it / 8 }
+                                                    fadeIn(tween(150)) +
+                                                        slideInHorizontally(animationSpec = SonoraMotion.navigationSpring()) { -it / 12 }
                                                 }
                                             }
                                         }
@@ -2549,7 +2521,7 @@ class MainActivity : ComponentActivity() {
                                         remember(disableAnimations, navigationItems) {
                                             {
                                                 if (disableAnimations) {
-                                                    fadeOut(tween(0))
+                                                    ExitTransition.None
                                                 } else if ((
                                                         navigationItems.fastAny { it.route == initialState.destination.route } ||
                                                             initialState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true
@@ -2558,99 +2530,104 @@ class MainActivity : ComponentActivity() {
                                                 ) {
                                                     fadeOut(tween(60))
                                                 } else {
-                                                    fadeOut(tween(160)) + slideOutHorizontally(animationSpec = tween(180)) { it / 6 }
+                                                    fadeOut(tween(135)) +
+                                                        slideOutHorizontally(animationSpec = SonoraMotion.navigationSpring()) { it / 10 }
                                                 }
                                             }
                                         }
 
-                                    NavHost(
-                                        navController = navController,
-                                        startDestination =
-                                            if (launchMusicRecognitionFromShortcut) {
-                                                MusicRecognitionRoute
-                                            } else {
-                                                when (tabOpenedFromShortcut ?: defaultOpenTab) {
-                                                    NavigationTab.HOME -> Screens.Home.route
-                                                    NavigationTab.LIBRARY -> Screens.Library.route
-                                                    else -> Screens.Home.route
+                                    AlbumArtworkTransitionHost {
+                                        NavHost(
+                                            navController = navController,
+                                            startDestination =
+                                                if (launchMusicRecognitionFromShortcut) {
+                                                    MusicRecognitionRoute
+                                                } else {
+                                                    when (tabOpenedFromShortcut ?: defaultOpenTab) {
+                                                        NavigationTab.HOME -> Screens.Home.route
+                                                        NavigationTab.LIBRARY -> Screens.Library.route
+                                                        else -> Screens.Home.route
+                                                    }
+                                                },
+                                            enterTransition = {
+                                                if (disableAnimations) {
+                                                    EnterTransition.None
+                                                } else if (initialState.destination.route in topLevelScreens &&
+                                                    targetState.destination.route in topLevelScreens
+                                                ) {
+                                                    fadeIn(tween(90))
+                                                } else {
+                                                    fadeIn(tween(150)) +
+                                                        scaleIn(animationSpec = SonoraMotion.sharedElementSpring(), initialScale = 0.985f) +
+                                                        slideInHorizontally(animationSpec = SonoraMotion.navigationSpring()) { it / 10 }
                                                 }
                                             },
-                                        enterTransition = {
-                                            if (disableAnimations) {
-                                                fadeIn(tween(0))
-                                            } else if (initialState.destination.route in topLevelScreens &&
-                                                targetState.destination.route in topLevelScreens
-                                            ) {
-                                                fadeIn(tween(90))
-                                            } else {
-                                                fadeIn(tween(150)) +
-                                                    scaleIn(animationSpec = colorOsOpenSpring(), initialScale = 0.98f) +
-                                                    slideInHorizontally(animationSpec = colorOsOpenSpring()) { it / 8 }
-                                            }
-                                        },
-                                        exitTransition = {
-                                            if (disableAnimations) {
-                                                fadeOut(tween(0))
-                                            } else if (initialState.destination.route in topLevelScreens &&
-                                                targetState.destination.route in topLevelScreens
-                                            ) {
-                                                fadeOut(tween(60))
-                                            } else {
-                                                fadeOut(tween(120)) +
-                                                    scaleOut(animationSpec = tween(140), targetScale = 0.98f) +
-                                                    slideOutHorizontally(animationSpec = tween(140)) { -it / 14 }
-                                            }
-                                        },
-                                        popEnterTransition = backEnterTransition,
-                                        popExitTransition = backExitTransition,
-                                        predictivePopEnterTransition = { _ ->
-                                            if (targetState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true) {
+                                            exitTransition = {
                                                 if (disableAnimations) {
-                                                    fadeIn(tween(0))
-                                                } else if (initialState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true) {
-                                                    fadeIn(tween(250))
+                                                    ExitTransition.None
+                                                } else if (initialState.destination.route in topLevelScreens &&
+                                                    targetState.destination.route in topLevelScreens
+                                                ) {
+                                                    fadeOut(tween(60))
                                                 } else {
-                                                    fadeIn(tween(250)) + slideInHorizontally { -it / 2 }
+                                                    fadeOut(tween(120)) +
+                                                        scaleOut(animationSpec = SonoraMotion.navigationSpring(), targetScale = 0.985f) +
+                                                        slideOutHorizontally(animationSpec = SonoraMotion.navigationSpring()) { -it / 18 }
                                                 }
-                                            } else {
-                                                backEnterTransition()
-                                            }
-                                        },
-                                        predictivePopExitTransition = { _ ->
-                                            if (initialState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true) {
-                                                fadeOut(tween(if (disableAnimations) 0 else 200))
-                                            } else {
-                                                backExitTransition()
-                                            }
-                                        },
-                                        modifier =
-                                            Modifier
-                                                .then(if (captureDockBackdrop && !active) Modifier.hazeSource(floatingBarsHazeState) else Modifier)
-                                                .then(
-                                                    if (isTvDevice) {
-                                                        Modifier
-                                                            .focusRequester(contentAreaFocusRequester)
-                                                            .focusGroup()
-                                                            .focusable()
+                                            },
+                                            popEnterTransition = backEnterTransition,
+                                            popExitTransition = backExitTransition,
+                                            predictivePopEnterTransition = { _ ->
+                                                if (targetState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true) {
+                                                    if (disableAnimations) {
+                                                        EnterTransition.None
+                                                    } else if (initialState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true) {
+                                                        fadeIn(tween(250))
                                                     } else {
-                                                        Modifier
-                                                    },
-                                                ).nestedScroll(
-                                                    topAppBarScrollBehavior.nestedScrollConnection,
-                                                ),
-                                    ) {
-                                        navigationBuilder(
-                                            navController,
-                                            topAppBarScrollBehavior,
-                                            homeViewModel,
-                                            { latestVersionName },
-                                            disableAnimations,
-                                            onClearUpdateBadge = { latestVersionName = BuildConfig.VERSION_NAME },
-                                            homeScrollConnection = homeScrollBehavior.nestedScrollConnection,
-                                            searchScrollConnection = searchScrollBehavior.nestedScrollConnection,
-                                            libraryScrollBehavior = libraryScrollBehavior,
-                                            onlineSearchSort = onlineSearchSort,
-                                        )
+                                                        fadeIn(tween(250)) + slideInHorizontally(animationSpec = SonoraMotion.navigationSpring()) { -it / 4 }
+                                                    }
+                                                } else {
+                                                    backEnterTransition()
+                                                }
+                                            },
+                                            predictivePopExitTransition = { _ ->
+                                                if (initialState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true) {
+                                                    if (disableAnimations) ExitTransition.None else fadeOut(tween(200))
+                                                } else {
+                                                    backExitTransition()
+                                                }
+                                            },
+                                            modifier =
+                                                Modifier
+                                                    .then(if (captureDockBackdrop && !active) Modifier.hazeSource(floatingBarsHazeState) else Modifier)
+                                                    .then(
+                                                        if (isTvDevice) {
+                                                            Modifier
+                                                                .focusRequester(contentAreaFocusRequester)
+                                                                .focusGroup()
+                                                                .focusable()
+                                                        } else {
+                                                            Modifier
+                                                        },
+                                                    ).then(
+                                                        if (dockScrollState != null) Modifier.nestedScroll(dockScrollState) else Modifier,
+                                                    ).nestedScroll(
+                                                        topAppBarScrollBehavior.nestedScrollConnection,
+                                                    ),
+                                        ) {
+                                            navigationBuilder(
+                                                navController,
+                                                topAppBarScrollBehavior,
+                                                homeViewModel,
+                                                { latestVersionName },
+                                                disableAnimations,
+                                                onClearUpdateBadge = { latestVersionName = BuildConfig.VERSION_NAME },
+                                                homeScrollConnection = homeScrollBehavior.nestedScrollConnection,
+                                                searchScrollConnection = searchScrollBehavior.nestedScrollConnection,
+                                                libraryScrollBehavior = libraryScrollBehavior,
+                                                onlineSearchSort = onlineSearchSort,
+                                            )
+                                        }
                                     }
                                 }
                             }

@@ -22,7 +22,7 @@ import com.noescape.nekodeck.BuildConfig
 import com.noescape.nekodeck.R
 
 @Composable
-fun buildSettingsGroups(
+internal fun buildSettingsGroups(
     navController: NavController,
     isAndroid12OrLater: Boolean,
     hasUpdate: Boolean,
@@ -255,22 +255,28 @@ fun buildSettingsGroups(
 
     return listOf(
         SettingsGroup(
+            key = "account",
             title = stringResource(R.string.account),
             items = listOf(account, stats),
         ),
         SettingsGroup(
+            key = "player_content",
             title = stringResource(R.string.settings_section_player_content),
-            items = listOf(appearance, playback, canvas, lyrics, content, behavior),
+            items = listOf(canvas, lyrics, content, behavior),
+            quickAccessItems = listOf(playback, appearance),
         ),
         SettingsGroup(
+            key = "integration",
             title = stringResource(R.string.integration),
             items = listOf(androidAuto, integration, modules, aiIntegration, internet),
         ),
         SettingsGroup(
+            key = "storage",
             title = stringResource(R.string.storage),
             items = listOf(storage, backupRestore),
         ),
         SettingsGroup(
+            key = "about",
             title = stringResource(R.string.about),
             items =
                 buildList {

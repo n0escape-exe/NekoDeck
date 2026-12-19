@@ -26,6 +26,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
@@ -70,6 +71,8 @@ import com.noescape.nekodeck.constants.SongSortType
 import com.noescape.nekodeck.constants.SongSortTypeKey
 import com.noescape.nekodeck.constants.TopSize
 import com.noescape.nekodeck.db.MusicDatabase
+import com.noescape.nekodeck.db.entities.Album
+import com.noescape.nekodeck.db.entities.Artist
 import com.noescape.nekodeck.db.entities.Playlist
 import com.noescape.nekodeck.db.entities.Song
 import com.noescape.nekodeck.extensions.filterExplicit
@@ -174,7 +177,7 @@ class LibrarySongsViewModel
         refreshLibrary: RefreshLibraryUseCase,
     ) : LibraryRefreshViewModel(refreshLibrary) {
 
-        val allSongs =
+        val allSongs: StateFlow<List<Song>?> =
             context.dataStore.data
                 .map {
                     Triple(
@@ -240,7 +243,7 @@ class LibrarySongsViewModel
                             }
                         }
                     }
-                }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+                }.stateIn(viewModelScope, SharingStarted.Lazily, null)
 
         fun refresh(filter: SongFilter) {
             when (filter) {
@@ -260,7 +263,7 @@ class LibraryArtistsViewModel
         refreshLibrary: RefreshLibraryUseCase,
     ) : LibraryRefreshViewModel(refreshLibrary) {
 
-        val allArtists =
+        val allArtists: StateFlow<List<Artist>?> =
             context.dataStore.data
                 .map {
                     Triple(
@@ -274,7 +277,7 @@ class LibraryArtistsViewModel
                         ArtistFilter.LIBRARY -> database.artists(sortType, descending)
                         ArtistFilter.LIKED -> database.artistsBookmarked(sortType, descending)
                     }
-                }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+                }.stateIn(viewModelScope, SharingStarted.Lazily, null)
 
         fun refresh(filter: ArtistFilter) {
             refreshLibrary(
@@ -285,7 +288,7 @@ class LibraryArtistsViewModel
         init {
             viewModelScope.launch(Dispatchers.IO) {
                 allArtists.collect { artists ->
-                    artists
+                    artists.orEmpty()
                         .map { it.artist }
                         .filter {
                             it.thumbnailUrl == null || Duration.between(
@@ -314,7 +317,7 @@ class LibraryAlbumsViewModel
         refreshLibrary: RefreshLibraryUseCase,
     ) : LibraryRefreshViewModel(refreshLibrary) {
 
-        val allAlbums =
+        val allAlbums: StateFlow<List<Album>?> =
             context.dataStore.data
                 .map {
                     Pair(
@@ -381,7 +384,7 @@ class LibraryAlbumsViewModel
                             database.albumsLiked(sortType, descending).map { it.filterExplicitAlbums(hideExplicit) }
                         }
                     }
-                }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+                }.stateIn(viewModelScope, SharingStarted.Lazily, null)
 
         fun refresh(filter: AlbumFilter) {
             when (filter) {
@@ -396,7 +399,7 @@ class LibraryAlbumsViewModel
         init {
             viewModelScope.launch(Dispatchers.IO) {
                 allAlbums.collect { albums ->
-                    albums
+                    albums.orEmpty()
                         .filter {
                             it.album.songCount == 0
                         }.forEach { album ->
@@ -429,7 +432,7 @@ class LibraryPlaylistsViewModel
         private val downloadUtil: DownloadUtil,
         refreshLibrary: RefreshLibraryUseCase,
     ) : LibraryRefreshViewModel(refreshLibrary) {
-        val allPlaylists =
+        val allPlaylists: StateFlow<List<Playlist>?> =
             context.dataStore.data
                 .map {
                     it[PlaylistSortTypeKey].toEnum(PlaylistSortType.CUSTOM) to (
@@ -439,7 +442,7 @@ class LibraryPlaylistsViewModel
                 }.distinctUntilChanged()
                 .flatMapLatest { (sortType, descending) ->
                     database.playlists(sortType, descending)
-                }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+                }.stateIn(viewModelScope, SharingStarted.Lazily, null)
 
         val downloadedPlaylistIds =
             combine(

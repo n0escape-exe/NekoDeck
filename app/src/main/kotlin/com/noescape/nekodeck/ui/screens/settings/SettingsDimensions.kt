@@ -7,50 +7,26 @@
 
 package com.noescape.nekodeck.ui.screens.settings
 
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
-import com.noescape.nekodeck.LocalAnimationsDisabled
 
 object SettingsDimensions {
-    val GroupCardCornerRadius = 28.dp
-    val BannerCardCornerRadius = 32.dp
+    val BannerCardCornerRadius = 16.dp
 
     val ScreenHorizontalPadding = 16.dp
     val ScreenBottomPadding = 32.dp
-    val SectionSpacing = 24.dp
-    val SegmentedGroupHorizontalPadding = 26.dp
-    val SegmentedItemGap = 4.dp
-    val RowVerticalPadding = 18.dp
+    val QuickAccessGap = 10.dp
+    val SectionSpacing = 18.dp
+    val SegmentedItemGap = 2.dp
+    val RowMinHeight = 64.dp
+    val RowVerticalPadding = 12.dp
     val RowHorizontalPadding = 16.dp
 
-    val RowIconSize = 44.dp
+    val RowIconSize = 36.dp
     val RowIconInnerSize = 20.dp
-    val BannerIconSize = 44.dp
-    val BannerIconInnerSize = 22.dp
+    val BannerIconSize = 36.dp
+    val BannerIconInnerSize = 20.dp
     val ChevronSize = 18.dp
 
-    val ProfileCardAvatarSize = 56.dp
-    val ProfileCardAvatarIconSize = 28.dp
-
-    val DividerThickness = 0.5.dp
-    val DividerStartIndent = 60.dp
-
-    val SectionHeaderBottomPadding = 6.dp
-    val SectionHeaderHorizontalPadding = 20.dp
-}
-
-object SettingsAnimations {
-    val PressScale = 0.97f
-
-    @Composable
-    fun <T> pressSpring(): FiniteAnimationSpec<T> =
-        if (LocalAnimationsDisabled.current) {
-            snap()
-        } else {
-            spring(stiffness = Spring.StiffnessHigh)
-        }
+    val SectionHeaderBottomPadding = 8.dp
+    val SectionHeaderHorizontalPadding = 16.dp
 }

@@ -7,6 +7,7 @@
 
 package com.noescape.nekodeck.ui.theme
 
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -17,132 +18,66 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.noescape.nekodeck.R
 
-private fun buildTypography(
-    fontFamily: FontFamily,
-    displayFontFamily: FontFamily = fontFamily,
-) =
-    Typography(
-        displayLarge =
-            TextStyle(
-                fontFamily = displayFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 54.sp,
-                lineHeight = 60.sp,
-                letterSpacing = (-1.2).sp,
-            ),
-        displayMedium =
-            TextStyle(
-                fontFamily = displayFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 42.sp,
-                lineHeight = 48.sp,
-                letterSpacing = (-0.8).sp,
-            ),
-        displaySmall =
-            TextStyle(
-                fontFamily = displayFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 34.sp,
-                lineHeight = 40.sp,
-                letterSpacing = (-0.5).sp,
-            ),
-        headlineLarge =
-            TextStyle(
-                fontFamily = displayFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 30.sp,
-                lineHeight = 36.sp,
-                letterSpacing = (-0.45).sp,
-            ),
-        headlineMedium =
-            TextStyle(
-                fontFamily = displayFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 26.sp,
-                lineHeight = 32.sp,
-                letterSpacing = (-0.3).sp,
-            ),
-        headlineSmall =
-            TextStyle(
-                fontFamily = displayFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 22.sp,
-                lineHeight = 28.sp,
-                letterSpacing = (-0.2).sp,
-            ),
-        titleLarge =
-            TextStyle(
-                fontFamily = displayFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 20.sp,
-                lineHeight = 26.sp,
-                letterSpacing = (-0.15).sp,
-            ),
-        titleMedium =
-            TextStyle(
-                fontFamily = displayFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 16.sp,
-                lineHeight = 22.sp,
-                letterSpacing = 0.05.sp,
-            ),
-        titleSmall =
-            TextStyle(
-                fontFamily = displayFontFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                letterSpacing = 0.05.sp,
-            ),
-        bodyLarge =
-            TextStyle(
-                fontFamily = fontFamily,
-                fontWeight = FontWeight.Normal,
-                fontSize = 16.sp,
-                lineHeight = 23.sp,
-                letterSpacing = 0.2.sp,
-            ),
-        bodyMedium =
-            TextStyle(
-                fontFamily = fontFamily,
-                fontWeight = FontWeight.Normal,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                letterSpacing = 0.15.sp,
-            ),
-        bodySmall =
-            TextStyle(
-                fontFamily = fontFamily,
-                fontWeight = FontWeight.Normal,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                letterSpacing = 0.25.sp,
-            ),
-        labelLarge =
-            TextStyle(
-                fontFamily = fontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                letterSpacing = 0.1.sp,
-            ),
-        labelMedium =
-            TextStyle(
-                fontFamily = fontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                letterSpacing = 0.35.sp,
-            ),
-        labelSmall =
-            TextStyle(
-                fontFamily = fontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                letterSpacing = 0.45.sp,
-            ),
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun buildTypography(fontFamily: FontFamily): Typography {
+    fun style(size: Int, lineHeight: Int, weight: FontWeight, tracking: Double = 0.0) =
+        TextStyle(
+            fontFamily = fontFamily,
+            fontSize = size.sp,
+            lineHeight = lineHeight.sp,
+            fontWeight = weight,
+            letterSpacing = tracking.sp,
+        )
+
+    val displayLarge = style(54, 60, FontWeight.Bold, -1.4)
+    val displayMedium = style(42, 48, FontWeight.Bold, -1.0)
+    val displaySmall = style(34, 40, FontWeight.Bold, -0.7)
+    val headlineLarge = style(30, 36, FontWeight.SemiBold, -0.5)
+    val headlineMedium = style(26, 32, FontWeight.SemiBold, -0.4)
+    val headlineSmall = style(22, 28, FontWeight.SemiBold, -0.3)
+    val titleLarge = style(20, 26, FontWeight.SemiBold, -0.2)
+    val titleMedium = style(16, 22, FontWeight.SemiBold)
+    val titleSmall = style(14, 20, FontWeight.SemiBold)
+    val bodyLarge = style(16, 23, FontWeight.Normal, 0.1)
+    val bodyMedium = style(14, 20, FontWeight.Normal, 0.15)
+    val bodySmall = style(12, 16, FontWeight.Normal, 0.2)
+    val labelLarge = style(14, 20, FontWeight.SemiBold, 0.1)
+    val labelMedium = style(12, 16, FontWeight.SemiBold, 0.25)
+    val labelSmall = style(11, 15, FontWeight.SemiBold, 0.35)
+
+    return Typography(
+        displayLarge = displayLarge,
+        displayMedium = displayMedium,
+        displaySmall = displaySmall,
+        headlineLarge = headlineLarge,
+        headlineMedium = headlineMedium,
+        headlineSmall = headlineSmall,
+        titleLarge = titleLarge,
+        titleMedium = titleMedium,
+        titleSmall = titleSmall,
+        bodyLarge = bodyLarge,
+        bodyMedium = bodyMedium,
+        bodySmall = bodySmall,
+        labelLarge = labelLarge,
+        labelMedium = labelMedium,
+        labelSmall = labelSmall,
+        displayLargeEmphasized = displayLarge,
+        displayMediumEmphasized = displayMedium,
+        displaySmallEmphasized = displaySmall,
+        headlineLargeEmphasized = headlineLarge.copy(fontWeight = FontWeight.Bold),
+        headlineMediumEmphasized = headlineMedium.copy(fontWeight = FontWeight.Bold),
+        headlineSmallEmphasized = headlineSmall.copy(fontWeight = FontWeight.Bold),
+        titleLargeEmphasized = titleLarge.copy(fontWeight = FontWeight.Bold),
+        titleMediumEmphasized = titleMedium.copy(fontWeight = FontWeight.Bold),
+        titleSmallEmphasized = titleSmall.copy(fontWeight = FontWeight.Bold),
+        bodyLargeEmphasized = bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+        bodyMediumEmphasized = bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+        bodySmallEmphasized = bodySmall.copy(fontWeight = FontWeight.SemiBold),
+        labelLargeEmphasized = labelLarge.copy(fontWeight = FontWeight.Bold),
+        labelMediumEmphasized = labelMedium.copy(fontWeight = FontWeight.Bold),
+        labelSmallEmphasized = labelSmall.copy(fontWeight = FontWeight.Bold),
     )
+}
 
 val AppFontFamily =
     FontFamily(
@@ -221,7 +156,7 @@ val DisplayFontFamily =
     )
 
 val LyricsFontFamily = FontFamily(Font(R.font.sfprodisplaybold))
-val AppTypography = buildTypography(fontFamily = AppFontFamily, displayFontFamily = DisplayFontFamily)
+val AppTypography = buildTypography(AppFontFamily)
 val SystemTypography = buildTypography(FontFamily.Default)
 
 fun typographyFor(fontFamily: FontFamily) = buildTypography(fontFamily)

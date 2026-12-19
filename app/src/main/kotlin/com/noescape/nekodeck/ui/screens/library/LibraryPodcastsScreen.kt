@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -51,6 +51,7 @@ import com.noescape.nekodeck.ui.component.LocalMenuState
 import com.noescape.nekodeck.ui.component.MediaDetailStatePanel
 import com.noescape.nekodeck.ui.component.MenuSurfaceSection
 import com.noescape.nekodeck.ui.component.NewMenuItem
+import com.noescape.nekodeck.ui.component.ReportDockScrollTop
 import com.noescape.nekodeck.viewmodels.PodcastLibraryViewModel
 
 @Composable
@@ -166,9 +167,11 @@ private fun BoxScope.LibraryPodcastsContent(
             .asPaddingValues()
             .calculateBottomPadding()
 
+    val lazyListState = rememberLazyListState()
+    ReportDockScrollTop { state !is PodcastLibraryScreenState.Success || !lazyListState.canScrollBackward }
     when (state) {
         PodcastLibraryScreenState.Loading -> {
-            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+            LibraryCollectionLoading(R.drawable.mic, Modifier.align(Alignment.Center).padding(horizontal = 24.dp))
         }
 
         PodcastLibraryScreenState.Empty -> {
@@ -195,10 +198,10 @@ private fun BoxScope.LibraryPodcastsContent(
 
         is PodcastLibraryScreenState.Success -> {
             LazyColumn(
+                state = lazyListState,
                 contentPadding =
                     PaddingValues(
                         start = 24.dp,
-                        top = LibraryHeaderContentPadding,
                         end = 24.dp,
                         bottom = bottomPadding + 16.dp,
                     ),

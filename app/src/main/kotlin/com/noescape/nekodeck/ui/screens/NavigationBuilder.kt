@@ -15,6 +15,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -32,6 +33,7 @@ import com.noescape.nekodeck.ui.screens.artist.ArtistItemsScreen
 import com.noescape.nekodeck.ui.screens.artist.ArtistScreen
 import com.noescape.nekodeck.ui.screens.artist.ArtistSongsScreen
 import com.noescape.nekodeck.ui.screens.library.LibraryScreen
+import com.noescape.nekodeck.ui.screens.library.LocalAlbumArtworkVisibilityScope
 import com.noescape.nekodeck.ui.screens.library.LocalSongScreen
 import com.noescape.nekodeck.ui.screens.musicrecognition.MusicRecognitionScreen
 import com.noescape.nekodeck.ui.screens.musicrecognition.MusicRecognitionDetailsScreen
@@ -104,7 +106,9 @@ fun NavGraphBuilder.navigationBuilder(
     composable(
         Screens.Library.route,
     ) {
-        LibraryScreen(navController = navController, scrollBehavior = libraryScrollBehavior)
+        CompositionLocalProvider(LocalAlbumArtworkVisibilityScope provides this) {
+            LibraryScreen(navController = navController, scrollBehavior = libraryScrollBehavior)
+        }
     }
     composable(Screens.Search.route) {
         SearchScreen(
@@ -244,7 +248,9 @@ fun NavGraphBuilder.navigationBuilder(
                 },
             ),
     ) {
-        AlbumScreen(navController, scrollBehavior)
+        CompositionLocalProvider(LocalAlbumArtworkVisibilityScope provides this) {
+            AlbumScreen(navController, scrollBehavior)
+        }
     }
     composable(
         route = PodcastRoute,

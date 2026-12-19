@@ -12,6 +12,13 @@ internal object SonoraMotion {
     const val BackdropCrossfadeMs = 300
     const val ContourShimmerDurationMs = 5000
 
+    // Keep chrome in phase; use a little rebound only for free-moving elements.
+    fun <T> navigationSpring() = spring<T>(dampingRatio = 1f, stiffness = 480f)
+
+    fun <T> sharedElementSpring() = spring<T>(dampingRatio = 0.88f, stiffness = 380f)
+
+    fun <T> settleSpring() = spring<T>(dampingRatio = 0.94f, stiffness = 520f)
+
     fun <T> sheetSpring() =
         spring<T>(
             dampingRatio = Spring.DampingRatioNoBouncy,

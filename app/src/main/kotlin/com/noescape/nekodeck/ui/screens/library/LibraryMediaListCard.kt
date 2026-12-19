@@ -7,15 +7,13 @@
 
 package com.noescape.nekodeck.ui.screens.library
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -25,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,10 +43,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.noescape.nekodeck.LocalAnimationsDisabled
 import com.noescape.nekodeck.R
 import com.noescape.nekodeck.ui.component.ItemThumbnail
-import com.noescape.nekodeck.ui.component.NekoDeckContinuousShape
-import com.noescape.nekodeck.ui.component.nekodeckGlassRim
+import com.noescape.nekodeck.ui.theme.SonoraMotion
 
 @Composable
 fun LibraryMediaListCard(
@@ -66,21 +63,17 @@ fun LibraryMediaListCard(
     metadataTrailingContent: (@Composable RowScope.() -> Unit)? = null,
     additionalAction: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val cardBackgroundColor =
-        rememberArtworkCardColor(
-            thumbnailUrl = thumbnailUrl,
-            fallbackColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        )
+    val reducedMotion = LocalAnimationsDisabled.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by
         animateFloatAsState(
-            targetValue = if (isPressed) 0.97f else 1f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+            targetValue = if (isPressed && !reducedMotion) 0.97f else 1f,
+            animationSpec = if (reducedMotion) snap() else SonoraMotion.buttonSpring(),
             label = "LibraryMediaListCardScale",
         )
 
-    val cardShape = remember { NekoDeckContinuousShape(26.dp) }
+    val cardShape = MaterialTheme.shapes.large
     Row(
         modifier =
             modifier
@@ -90,8 +83,7 @@ fun LibraryMediaListCard(
                     scaleY = scale
                     alpha = contentAlpha
                 }.clip(cardShape)
-                .background(cardBackgroundColor)
-                .nekodeckGlassRim(shape = cardShape, width = 0.75.dp, intensity = 0.45f)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -103,52 +95,43 @@ fun LibraryMediaListCard(
             thumbnailUrl = thumbnailUrl,
             isActive = false,
             isPlaying = false,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(14.dp),
             contentScale = ContentScale.Crop,
             showPlaceholder = true,
-            modifier = Modifier.size(72.dp),
+            modifier = Modifier.size(if (additionalAction == null) 58.dp else 48.dp),
         )
 
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = subtitle,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                    text = sourceLabel,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = sourceColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Box(
-                    modifier =
-                        Modifier
-                            .clip(CircleShape)
-                            .background(sourceColor.copy(alpha = 0.12f))
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = sourceLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = sourceColor,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
                 metadataTrailingContent?.invoke(this)
             }
         }

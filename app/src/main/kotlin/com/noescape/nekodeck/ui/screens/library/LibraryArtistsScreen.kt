@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,6 +60,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +85,7 @@ import com.noescape.nekodeck.extensions.toMediaItem
 import com.noescape.nekodeck.playback.queues.ListQueue
 import com.noescape.nekodeck.ui.component.ItemThumbnail
 import com.noescape.nekodeck.ui.component.LocalMenuState
+import com.noescape.nekodeck.ui.component.ReportDockScrollTop
 import com.noescape.nekodeck.ui.menu.ArtistMenu
 import com.noescape.nekodeck.ui.screens.Screens
 import com.noescape.nekodeck.ui.utils.navigateToArtist
@@ -94,7 +97,6 @@ import com.noescape.nekodeck.viewmodels.LibraryArtistsViewModel
 @Composable
 fun LibraryArtistsScreen(
     navController: NavController,
-    onDeselect: () -> Unit,
     viewModel: LibraryArtistsViewModel = hiltViewModel(),
 ) {
     val menuState = LocalMenuState.current
@@ -119,7 +121,10 @@ fun LibraryArtistsScreen(
         }
     }
 
-    val artists by viewModel.allArtists.collectAsStateWithLifecycle()
+    val artistCollection by viewModel.allArtists.collectAsStateWithLifecycle()
+    val artists = artistCollection.orEmpty()
+    val gridState = rememberLazyGridState()
+    ReportDockScrollTop { !gridState.canScrollBackward }
     val refreshState by viewModel.refreshState.collectAsStateWithLifecycle()
     val refreshLibrary = remember(viewModel, filter) { { viewModel.refresh(filter) } }
     val onRefreshErrorShown = remember(viewModel) { { viewModel.onRefreshErrorShown() } }
@@ -141,12 +146,16 @@ fun LibraryArtistsScreen(
         modifier = Modifier.fillMaxSize(),
         indicatorOffset = LibraryPullToRefreshIndicatorOffset,
     ) {
+        if (artistCollection == null) {
+            LibraryCollectionLoading(R.drawable.person, Modifier.padding(24.dp))
+            return@LibraryRefreshContainer
+        }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Adaptive(142.dp),
+            state = gridState,
             contentPadding =
                 PaddingValues(
                     start = 24.dp,
-                    top = LibraryHeaderContentPadding,
                     end = 24.dp,
                     bottom = playerAwareBottomPadding,
                 ),
@@ -154,8 +163,14 @@ fun LibraryArtistsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            // Featured Spotlight Row
-            item(span = { GridItemSpan(2) }, key = "spotlight_row") {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "artists_title", contentType = "library_collection_title") {
+                LibraryCollectionHeading(
+                    titleRes = R.string.artists,
+                    count = artistCollection?.let { pluralStringResource(R.plurals.n_artist, it.size, it.size) },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            if (topArtist != null) item(span = { GridItemSpan(maxLineSpan) }, key = "spotlight_row") {
                 Row(
                     modifier =
                         Modifier
@@ -173,7 +188,7 @@ fun LibraryArtistsScreen(
                                 .clip(RoundedCornerShape(36.dp))
                                 .background(MaterialTheme.colorScheme.primaryContainer)
                                 .clickable {
-                                    topArtist?.let { navController.navigateToArtist(it.artist.id) }
+                                    navController.navigateToArtist(topArtist.id)
                                 }.padding(16.dp),
                     ) {
                         Column(
@@ -208,7 +223,7 @@ fun LibraryArtistsScreen(
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                     Text(
-                                        text = topArtist?.artist?.name ?: stringResource(R.string.no_artist_yet),
+                                        text = topArtist.artist.name,
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -227,24 +242,17 @@ fun LibraryArtistsScreen(
                             ) {
                                 Button(
                                     onClick = {
-                                        topArtist?.let { artist ->
-                                            coroutineScope.launch {
-                                                val songs =
-                                                    database
-                                                        .artistSongs(
-                                                            artist.id,
-                                                            ArtistSongSortType.CREATE_DATE,
-                                                            true,
-                                                        ).first()
-                                                        .map { it.toMediaItem() }
-                                                if (songs.isNotEmpty()) {
-                                                    playerConnection?.playQueue(
-                                                        ListQueue(
-                                                            title = artist.artist.name,
-                                                            items = songs,
-                                                        ),
-                                                    )
-                                                }
+                                        coroutineScope.launch {
+                                            val songs =
+                                                database
+                                                    .artistSongs(
+                                                        topArtist.id,
+                                                        ArtistSongSortType.CREATE_DATE,
+                                                        true,
+                                                    ).first()
+                                                    .map { it.toMediaItem() }
+                                            if (songs.isNotEmpty()) {
+                                                playerConnection?.playQueue(ListQueue(title = topArtist.artist.name, items = songs))
                                             }
                                         }
                                     },
@@ -265,14 +273,12 @@ fun LibraryArtistsScreen(
 
                                 IconButton(
                                     onClick = {
-                                        topArtist?.let { artist ->
-                                            menuState.show {
-                                                ArtistMenu(
-                                                    originalArtist = artist,
-                                                    coroutineScope = coroutineScope,
-                                                    onDismiss = menuState::dismiss,
-                                                )
-                                            }
+                                        menuState.show {
+                                            ArtistMenu(
+                                                originalArtist = topArtist,
+                                                coroutineScope = coroutineScope,
+                                                onDismiss = menuState::dismiss,
+                                            )
                                         }
                                     },
                                     modifier = Modifier.size(32.dp),
@@ -344,7 +350,7 @@ fun LibraryArtistsScreen(
             }
 
             // Sub-Header Controls (Sort dropdown, genres, view list/grid, etc)
-            item(span = { GridItemSpan(2) }, key = "sub_header") {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "sub_header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -474,8 +480,11 @@ fun LibraryArtistsScreen(
                         modifier =
                             Modifier
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable {
+                                    filter = if (filter == ArtistFilter.LIKED) ArtistFilter.LIBRARY else ArtistFilter.LIKED
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -496,27 +505,27 @@ fun LibraryArtistsScreen(
 
             if (artists.isEmpty()) {
                 item(
-                    span = { GridItemSpan(2) },
+                    span = { GridItemSpan(maxLineSpan) },
                     key = "artists_empty",
-                    contentType = "library_empty_state",
+                    contentType = "library_collection_state",
                 ) {
-                    LibraryEmptyState(
-                        iconRes = R.drawable.ic_neko_mascot,
+                    LibraryCollectionEmpty(
+                        iconRes = R.drawable.person,
+                        titleRes = R.string.no_artist_yet,
                         actionLabelRes = R.string.search_yt_music,
                         onAction = openSearch,
                     )
                 }
             }
 
-            // Artists Grid: 2-column capsule artist cards
-            items(artists, key = { it.id }) { artistWrapper ->
+            items(artists, key = { it.id }, contentType = { "artist_grid_card" }) { artistWrapper ->
                 val artist = artistWrapper.artist
-                Row(
+                Column(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                            .clip(MaterialTheme.shapes.extraLarge)
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
                             .combinedClickable(
                                 onClick = { navController.navigateToArtist(artist.id) },
                                 onLongClick = {
@@ -529,25 +538,20 @@ fun LibraryArtistsScreen(
                                         )
                                     }
                                 },
-                            ).padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                            ).padding(horizontal = 12.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // Avatar image circle
                     ItemThumbnail(
                         thumbnailUrl = artist.thumbnailUrl,
                         isActive = false,
                         isPlaying = false,
                         shape = CircleShape,
                         contentScale = ContentScale.Crop,
-                        showPlaceholder = true,
-                        modifier =
-                            Modifier
-                                .size(52.dp),
+                        placeholderIconRes = R.drawable.person,
+                        modifier = Modifier.size(76.dp),
                     )
-
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = artist.name,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
@@ -559,11 +563,11 @@ fun LibraryArtistsScreen(
                         Text(
                             text = stringResource(R.string.artist_subtitle),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
 
-                    // Play & More button
+                    Spacer(modifier = Modifier.height(6.dp))
                     IconButton(
                         onClick = {
                             coroutineScope.launch {
@@ -585,7 +589,7 @@ fun LibraryArtistsScreen(
                                 }
                             }
                         },
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(40.dp),
                         colors =
                             IconButtonDefaults.iconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
@@ -594,8 +598,8 @@ fun LibraryArtistsScreen(
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.play),
-                            contentDescription = null,
-                            modifier = Modifier.size(12.dp),
+                            contentDescription = stringResource(R.string.play),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
@@ -603,7 +607,7 @@ fun LibraryArtistsScreen(
 
             // Recently Played Artists Section
             if (artists.size > 2) {
-                item(span = { GridItemSpan(2) }, key = "recent_artists_header") {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "recent_artists_header") {
                     Text(
                         text = stringResource(R.string.recently_played_artists),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -612,7 +616,7 @@ fun LibraryArtistsScreen(
                     )
                 }
 
-                item(span = { GridItemSpan(2) }, key = "recent_artists_row") {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "recent_artists_row") {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         contentPadding = PaddingValues(vertical = 4.dp),

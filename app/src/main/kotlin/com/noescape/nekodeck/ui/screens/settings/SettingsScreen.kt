@@ -5,8 +5,6 @@
  * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
  */
 
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
-
 package com.noescape.nekodeck.ui.screens.settings
 
 import android.Manifest
@@ -14,292 +12,324 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.ui.Alignment
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavController
 import com.noescape.nekodeck.BuildConfig
+import com.noescape.nekodeck.LocalAnimationsDisabled
 import com.noescape.nekodeck.LocalPlayerAwareWindowInsets
 import com.noescape.nekodeck.R
-import com.noescape.nekodeck.ui.component.IconButton
+import com.noescape.nekodeck.ui.component.PreferenceContentMaxWidth
 import com.noescape.nekodeck.ui.utils.backToMain
 import com.noescape.nekodeck.utils.Updater
+import com.noescape.nekodeck.ui.component.IconButton as NavigationIconButton
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val SearchTermSeparator = Regex("\\s+")
+private val SettingsPlacementSpec = spring<IntOffset>(stiffness = Spring.StiffnessMediumLow)
+private val SettingsBannerFadeOut = tween<Float>(durationMillis = 120)
+
 @Composable
-fun SettingsScreen(
-    navController: NavController,
-    latestVersionName: String,
-    onClearUpdateBadge: () -> Unit = {},
-) {
+fun SettingsScreen(navController: NavController, latestVersionName: String) {
     val context = LocalContext.current
-    val isAndroid12OrLater = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val listState = rememberLazyListState()
-
-    val storagePermission =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.READ_MEDIA_AUDIO
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
-
-    val notificationPermission =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.POST_NOTIFICATIONS
-        } else {
-            null
-        }
+    val storagePermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_AUDIO
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+    val notificationPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.POST_NOTIFICATIONS
+    } else {
+        null
+    }
 
     var isStorageGranted by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, storagePermission) == PackageManager.PERMISSION_GRANTED,
         )
     }
-
     var isNotificationGranted by remember {
         mutableStateOf(
             notificationPermission == null ||
                 ContextCompat.checkSelfPermission(context, notificationPermission) == PackageManager.PERMISSION_GRANTED,
         )
     }
-
-    val permissionLauncher =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestMultiplePermissions(),
-        ) { result ->
-            isStorageGranted = result[storagePermission] == true || isStorageGranted
-            if (notificationPermission != null) {
-                isNotificationGranted = result[notificationPermission] == true || isNotificationGranted
-            }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        isStorageGranted = result[storagePermission] == true || isStorageGranted
+        if (notificationPermission != null) {
+            isNotificationGranted = result[notificationPermission] == true || isNotificationGranted
         }
-
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val isScrolled by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
     }
-    val topBarContainerColor by animateColorAsState(
-        targetValue = if (isScrolled) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
-        label = "settingsTopBarBg",
+
+    val hasUpdate = BuildConfig.UPDATER_AVAILABLE &&
+        Updater.isUpdateAvailable(latestVersionName, BuildConfig.VERSION_NAME)
+    val groups = buildSettingsGroups(navController, Build.VERSION.SDK_INT >= Build.VERSION_CODES.S, hasUpdate, context)
+    SettingsPage(
+        groups = groups,
+        updateVersion = latestVersionName.takeIf { hasUpdate },
+        showPermissionHint = !isStorageGranted || !isNotificationGranted,
+        onBack = navController::navigateUp,
+        onBackToMain = navController::backToMain,
+        onOpenUpdate = { navController.navigate("settings/update") },
+        onRequestPermission = {
+            val toRequest = buildList {
+                if (!isStorageGranted) add(storagePermission)
+                if (!isNotificationGranted && notificationPermission != null) add(notificationPermission)
+            }
+            if (toRequest.isNotEmpty()) permissionLauncher.launch(toRequest.toTypedArray())
+        },
     )
-    val shouldShowPermissionHint = !isStorageGranted || !isNotificationGranted
-    val hasUpdate =
-        BuildConfig.UPDATER_AVAILABLE &&
-            Updater.isUpdateAvailable(latestVersionName, BuildConfig.VERSION_NAME)
-    var isUpdateDismissed by remember { mutableStateOf(false) }
-    val settingsGroups = buildSettingsGroups(navController, isAndroid12OrLater, hasUpdate, context)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsPage(
+    groups: List<SettingsGroup>,
+    updateVersion: String?,
+    showPermissionHint: Boolean,
+    onBack: () -> Unit,
+    onBackToMain: () -> Unit,
+    onOpenUpdate: () -> Unit,
+    onRequestPermission: () -> Unit,
+) {
     var query by rememberSaveable { mutableStateOf("") }
-    val filters = remember(query) { query.trim().split(Regex("""\s+""")).filter(String::isNotEmpty) }
-    val visibleGroups = if (filters.isEmpty()) settingsGroups else settingsGroups.mapNotNull { group ->
-        val matches = group.items.filter { item ->
-            filters.all { term ->
-                group.title.contains(term, ignoreCase = true) ||
-                    item.title.contains(term, ignoreCase = true) ||
-                    item.subtitle.orEmpty().contains(term, ignoreCase = true)
-            }
-        }
-        group.copy(items = matches).takeIf { matches.isNotEmpty() }
+    var dismissedVersion by rememberSaveable { mutableStateOf<String?>(null) }
+    val isSearching = query.isNotBlank()
+    val visibleGroups = remember(groups, query) {
+        if (isSearching) groups.matching(query.trim().split(SearchTermSeparator)) else groups
     }
+    val animatePlacement = !LocalAnimationsDisabled.current && !isSearching
+    val colors = MaterialTheme.colorScheme
 
     Scaffold(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxSize(),
+        containerColor = colors.surface,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            LargeFlexibleTopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.settings),
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = stringResource(R.string.back_button_desc),
+            Box(
+                modifier = Modifier.fillMaxWidth().background(colors.surface),
+                contentAlignment = Alignment.Center,
+            ) {
+                TopAppBar(
+                    modifier = Modifier.widthIn(
+                        max = PreferenceContentMaxWidth + SettingsDimensions.ScreenHorizontalPadding * 2,
+                    ).fillMaxWidth(),
+                    title = {
+                        Text(
+                            text = stringResource(R.string.settings),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.semantics { heading() },
                         )
-                    }
-                },
-                colors =
-                    TopAppBarDefaults.largeTopAppBarColors(
-                        containerColor = topBarContainerColor,
-                        scrolledContainerColor = topBarContainerColor,
-                    ),
-                scrollBehavior = scrollBehavior,
-            )
+                    },
+                    navigationIcon = {
+                        NavigationIconButton(onClick = onBack, onLongClick = onBackToMain) {
+                            Icon(
+                                painter = painterResource(R.drawable.arrow_back),
+                                contentDescription = stringResource(R.string.back_button_desc),
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface),
+                )
+            }
         },
     ) { innerPadding ->
         LazyColumn(
-            state = listState,
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(
-                        LocalPlayerAwareWindowInsets.current.only(
-                            WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
-                        ),
-                    ),
-            contentPadding =
-                PaddingValues(
-                    top = innerPadding.calculateTopPadding(),
-                    bottom = SettingsDimensions.ScreenBottomPadding,
+            modifier = Modifier.fillMaxSize()
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .windowInsetsPadding(
+                    LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                 ),
+            contentPadding = PaddingValues(
+                start = SettingsDimensions.ScreenHorizontalPadding,
+                end = SettingsDimensions.ScreenHorizontalPadding,
+                top = 4.dp,
+                bottom = SettingsDimensions.ScreenBottomPadding,
+            ),
         ) {
             item(key = "settings_search", contentType = "settings_search") {
-                val searchShape = remember { com.noescape.nekodeck.ui.component.NekoDeckContinuousShape(22.dp) }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.nekodeck_search_settings)) },
-                    singleLine = true,
-                    shape = searchShape,
-                    colors =
-                        androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                        ),
-                    leadingIcon = { Icon(painterResource(R.drawable.search), null) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            androidx.compose.material3.IconButton(onClick = { query = "" }) {
-                                Icon(painterResource(R.drawable.close), stringResource(R.string.nekodeck_clear_search))
-                            }
+                SettingsSearch(query, onQueryChange = { query = it }, modifier = Modifier.settingsWidth())
+            }
+
+            if (!isSearching) {
+                groups.forEach { group ->
+                    if (group.quickAccessItems.isNotEmpty()) {
+                        item(key = "quick_${group.key}", contentType = "settings_quick_access") {
+                            SettingsQuickAccess(
+                                items = group.quickAccessItems,
+                                modifier = Modifier.settingsWidth().padding(top = SettingsDimensions.SectionSpacing),
+                            )
                         }
-                    },
-                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                )
-            }
-
-            if (filters.isEmpty() && hasUpdate && !isUpdateDismissed) {
-                item(key = "update", contentType = "settings_banner") {
-                    SettingsUpdateBanner(
-                        latestVersion = latestVersionName,
-                        onClick = { navController.navigate("settings/update") },
-                        onDismiss = { isUpdateDismissed = true },
-                        modifier =
-                            Modifier
-                                .padding(horizontal = SettingsDimensions.ScreenHorizontalPadding)
-                                .padding(bottom = SettingsDimensions.SectionSpacing),
-                    )
+                    }
                 }
-            }
-
-            if (filters.isEmpty() && shouldShowPermissionHint) {
-                item(key = "permission", contentType = "settings_banner") {
-                    SettingsPermissionBanner(
-                        onRequestPermission = {
-                            val toRequest =
-                                buildList {
-                                    if (!isStorageGranted) add(storagePermission)
-                                    if (!isNotificationGranted && notificationPermission != null) {
-                                        add(notificationPermission)
-                                    }
-                                }
-                            if (toRequest.isNotEmpty()) {
-                                permissionLauncher.launch(toRequest.toTypedArray())
-                            }
-                        },
-                        modifier =
-                            Modifier
-                                .padding(horizontal = SettingsDimensions.ScreenHorizontalPadding)
-                                .padding(bottom = SettingsDimensions.SectionSpacing),
-                    )
+                if (updateVersion != null && updateVersion != dismissedVersion) {
+                    item(key = "settings_update", contentType = "settings_banner") {
+                        SettingsUpdateBanner(
+                            latestVersion = updateVersion,
+                            onClick = onOpenUpdate,
+                            onDismiss = { dismissedVersion = updateVersion },
+                            modifier = bannerModifier(animatePlacement),
+                        )
+                    }
+                }
+                if (showPermissionHint) {
+                    item(key = "settings_permission", contentType = "settings_banner") {
+                        SettingsPermissionBanner(
+                            onRequestPermission = onRequestPermission,
+                            modifier = bannerModifier(animatePlacement),
+                        )
+                    }
                 }
             }
 
             if (visibleGroups.isEmpty()) {
-                item(key = "empty_settings_search") {
-                    Text(
-                        stringResource(R.string.nekodeck_no_settings_results),
-                        modifier = Modifier.padding(24.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                item(key = "empty_settings_search", contentType = "settings_empty") {
+                    Surface(
+                        modifier = Modifier.settingsWidth().padding(top = SettingsDimensions.SectionSpacing),
+                        shape = RoundedCornerShape(SettingsDimensions.BannerCardCornerRadius),
+                        color = colors.surfaceContainerLow,
+                        contentColor = colors.onSurfaceVariant,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.nekodeck_no_settings_results),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
                 }
             }
-            visibleGroups.forEachIndexed { groupIndex, group ->
-                item(key = "settings_group_$groupIndex", contentType = "settings_group") {
-                    Text(
-                        text = group.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
-                            .padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 8.dp)
-                            .semantics { heading() },
-                    )
+            visibleGroups.forEach { group ->
+                item(key = "section_${group.key}", contentType = "settings_section") {
+                    SettingsSectionLabel(group.title, settingsContentModifier(animatePlacement))
                 }
-
                 itemsIndexed(
                     items = group.items,
                     key = { _, item -> item.key },
-                    contentType = { _, _ -> "settings_segment" },
-                ) { index, settingsItem ->
+                    contentType = { _, _ -> "settings_row" },
+                ) { index, item ->
                     SettingsSegmentedItem(
-                        item = settingsItem,
+                        item = item,
                         index = index,
                         count = group.items.size,
-                        modifier =
-                            Modifier
-                                .widthIn(max = 640.dp)
-                                .padding(horizontal = 16.dp)
-                                .padding(
-                                    bottom =
-                                        if (index < group.items.lastIndex) {
-                                            SettingsDimensions.SegmentedItemGap
-                                        } else {
-                                            0.dp
-                                        },
-                                ),
+                        modifier = settingsContentModifier(animatePlacement)
+                            .padding(
+                                bottom = if (index < group.items.lastIndex) SettingsDimensions.SegmentedItemGap else 0.dp,
+                            ),
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SettingsSearch(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val focusManager = LocalFocusManager.current
+    val clearAction: (@Composable () -> Unit)? = if (query.isEmpty()) null else {
+        {
+            IconButton(onClick = { onQueryChange("") }) {
+                Icon(painterResource(R.drawable.close), stringResource(R.string.nekodeck_clear_search))
+            }
+        }
+    }
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = modifier,
+        label = { Text(stringResource(R.string.nekodeck_search_settings)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        shape = RoundedCornerShape(SettingsDimensions.BannerCardCornerRadius),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = colors.surfaceContainerLow,
+            unfocusedContainerColor = colors.surfaceContainerLow,
+            unfocusedBorderColor = colors.outlineVariant,
+        ),
+        leadingIcon = { Icon(painterResource(R.drawable.search), contentDescription = null) },
+        trailingIcon = clearAction,
+    )
+}
+
+private fun Modifier.settingsWidth(): Modifier = widthIn(max = PreferenceContentMaxWidth).fillMaxWidth()
+
+private fun LazyItemScope.bannerModifier(animate: Boolean): Modifier =
+    settingsContentModifier(animate, fadeOut = true).padding(top = SettingsDimensions.QuickAccessGap)
+
+private fun LazyItemScope.settingsContentModifier(animate: Boolean, fadeOut: Boolean = false): Modifier {
+    val width = Modifier.settingsWidth()
+    return if (animate) width.animateItem(
+        fadeInSpec = null,
+        placementSpec = SettingsPlacementSpec,
+        fadeOutSpec = if (fadeOut) SettingsBannerFadeOut else null,
+    ) else width
+}
+
+private fun List<SettingsGroup>.matching(terms: List<String>): List<SettingsGroup> = mapNotNull { group ->
+    fun SettingsItem.matches(): Boolean = terms.all { term ->
+        group.title.contains(term, ignoreCase = true) ||
+            title.contains(term, ignoreCase = true) ||
+            subtitle.contains(term, ignoreCase = true)
+    }
+    val matches = buildList {
+        group.quickAccessItems.filterTo(this) { it.matches() }
+        group.items.filterTo(this) { it.matches() }
+    }
+    if (matches.isEmpty()) null else group.copy(items = matches, quickAccessItems = emptyList())
 }

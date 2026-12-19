@@ -11,12 +11,17 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,14 +29,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,23 +50,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import kotlinx.coroutines.CoroutineScope
+import com.noescape.nekodeck.LocalAnimationsDisabled
+import com.noescape.nekodeck.LocalDatabase
 import com.noescape.nekodeck.LocalPlayerAwareWindowInsets
 import com.noescape.nekodeck.LocalPlayerConnection
 import moe.rukamori.archivetune.innertube.models.SongItem
 import com.noescape.nekodeck.R
+import com.noescape.nekodeck.constants.HideExplicitKey
 import com.noescape.nekodeck.constants.QuickPicks
+import com.noescape.nekodeck.db.entities.Album
+import com.noescape.nekodeck.db.entities.Song
 import com.noescape.nekodeck.home.HomeAction
 import com.noescape.nekodeck.home.HomeEvent
 import com.noescape.nekodeck.home.HomeScreenState
@@ -75,12 +89,15 @@ import com.noescape.nekodeck.playback.queues.YouTubeQueue
 import com.noescape.nekodeck.ui.component.ExpressivePullToRefreshBox
 import com.noescape.nekodeck.ui.component.LocalMenuState
 import com.noescape.nekodeck.ui.component.NekoDeckWelcome
+import com.noescape.nekodeck.ui.component.ReportDockScrollTop
 import com.noescape.nekodeck.ui.component.MenuState
+import com.noescape.nekodeck.ui.theme.SonoraMotion
 import com.noescape.nekodeck.ui.utils.SnapLayoutInfoProvider
+import com.noescape.nekodeck.utils.rememberPreference
 import com.noescape.nekodeck.viewmodels.HomeViewModel
 
 private val HomeFeedMaxWidth = 1_200.dp
-private val HomeSectionSpacing = 24.dp
+private val HomeSectionSpacing = 16.dp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -92,6 +109,7 @@ fun HomeScreen(
     val playerConnection = LocalPlayerConnection.current ?: return
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
+    val animationsDisabled = LocalAnimationsDisabled.current
 
     val screenState by viewModel.screenState.collectAsStateWithLifecycle()
     val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
@@ -115,6 +133,7 @@ fun HomeScreen(
     }
 
     val lazyListState = rememberLazyListState()
+    ReportDockScrollTop { !lazyListState.canScrollBackward }
     val forgottenFavoritesGridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -126,7 +145,7 @@ fun HomeScreen(
 
     LaunchedEffect(scrollToTop?.value) {
         if (scrollToTop?.value == true) {
-            lazyListState.animateScrollToItem(0)
+            if (animationsDisabled) lazyListState.scrollToItem(0) else lazyListState.animateScrollToItem(0)
             backStackEntry?.savedStateHandle?.set("scrollToTop", false)
         }
     }
@@ -180,11 +199,7 @@ fun HomeScreen(
     ) {
         when (val state = screenState) {
             HomeScreenState.Loading -> {
-                HomeStatePane(
-                    iconResId = null,
-                    messageResId = null,
-                    showLoadingIndicator = true,
-                )
+                HomeLoadingFeed(navController, lazyListState, Modifier.align(Alignment.TopCenter))
             }
 
             HomeScreenState.Empty -> {
@@ -224,52 +239,87 @@ fun HomeScreen(
     }
 }
 
+@Composable
+private fun HomeLoadingFeed(
+    navController: NavController,
+    lazyListState: LazyListState,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shapes = MaterialTheme.shapes
+    val loadingLabel = stringResource(R.string.loading)
+
+    LazyColumn(
+        state = lazyListState,
+        contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+        modifier = modifier.widthIn(max = HomeFeedMaxWidth).fillMaxSize(),
+    ) {
+        item {
+            NekoDeckWelcome(
+                onExplore = { navController.navigate(Screens.Search.route) { launchSingleTop = true } },
+                onLibrary = { navController.navigate(Screens.Library.route) { launchSingleTop = true } },
+            )
+        }
+        item {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier =
+                    Modifier
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                        .semantics {
+                            contentDescription = loadingLabel
+                            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                        },
+            ) {
+                Box(Modifier.fillMaxWidth(0.42f).height(20.dp).background(colors.surfaceContainerHigh, shapes.small))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    repeat(3) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(1f).background(colors.surfaceContainer, shapes.medium))
+                            Box(Modifier.fillMaxWidth(0.75f).height(10.dp).background(colors.surfaceContainerHigh, shapes.extraSmall))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HomeStatePane(
-    @DrawableRes iconResId: Int?,
-    @StringRes messageResId: Int?,
-    modifier: Modifier = Modifier,
-    @StringRes actionResId: Int? = null,
-    showLoadingIndicator: Boolean = false,
-    onAction: (() -> Unit)? = null,
+    @DrawableRes iconResId: Int,
+    @StringRes messageResId: Int,
+    @StringRes actionResId: Int,
+    onAction: () -> Unit,
 ) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier =
-            modifier
-                .fillMaxSize()
-                .padding(LocalPlayerAwareWindowInsets.current.asPaddingValues()),
+        modifier = Modifier.fillMaxSize().padding(LocalPlayerAwareWindowInsets.current.asPaddingValues()),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.padding(32.dp),
         ) {
-            if (showLoadingIndicator) {
-                LoadingIndicator()
-            } else {
-                iconResId?.let {
-                    Icon(
-                        painter = painterResource(it),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(48.dp),
-                    )
-                }
-                messageResId?.let {
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        text = stringResource(it),
-                        style = MaterialTheme.typography.titleLargeEmphasized,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                if (actionResId != null && onAction != null) {
-                    Spacer(Modifier.height(20.dp))
-                    FilledTonalButton(onClick = onAction) {
-                        Text(stringResource(actionResId))
-                    }
-                }
+            Icon(
+                painter = painterResource(iconResId),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(40.dp),
+            )
+            Text(
+                text = stringResource(messageResId),
+                style = MaterialTheme.typography.titleLargeEmphasized,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            FilledTonalButton(onClick = onAction, shape = MaterialTheme.shapes.medium) {
+                Text(stringResource(actionResId))
             }
         }
     }
@@ -289,11 +339,30 @@ private fun HomeContent(
     menuState: MenuState,
     haptic: HapticFeedback,
     scope: CoroutineScope,
-    lazyListState: androidx.compose.foundation.lazy.LazyListState,
+    lazyListState: LazyListState,
     forgottenFavoritesGridState: LazyGridState,
     onAction: (HomeAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val animationsDisabled = LocalAnimationsDisabled.current
+    val database = LocalDatabase.current
+    val recentSongFlow = remember(database) { database.recentSongs(limit = 24) }
+    val allRecentSongs by recentSongFlow.collectAsStateWithLifecycle(initialValue = emptyList<Song>())
+    val hideExplicit by rememberPreference(HideExplicitKey, false)
+    val recentSongs =
+        remember(allRecentSongs, hideExplicit) {
+            allRecentSongs.filter { song ->
+                !song.song.isPodcast &&
+                    (!hideExplicit || !song.song.explicit) &&
+                    song.artists.none { it.blockedAt != null }
+            }
+        }
+    val (albums, keepListening) =
+        remember(uiState.keepListening) { uiState.keepListening.partition { it is Album } }
+    val homeSections =
+        remember(uiState.homePage?.sections) {
+            uiState.homePage?.sections.orEmpty().filter(HomePage.Section::hasVisibleContent)
+        }
     val remoteQuickPicks =
         uiState
             .takeIf { it.quickPicksMode == QuickPicks.QUICK_PICKS }
@@ -303,23 +372,19 @@ private fun HomeContent(
             playerConnection.prefetchHomeQuickPicks(uiState.quickPicks.take(3).map { it.id })
         }
     }
-    val tonalStart = MaterialTheme.colorScheme.primaryContainer
-    val tonalMiddle = MaterialTheme.colorScheme.secondaryContainer
+    val tonalStart = MaterialTheme.colorScheme.surfaceContainerLow
+    val tonalEnd = MaterialTheme.colorScheme.surface
     Box(modifier = modifier.fillMaxSize()) {
         if (uiState.showTonalBackdrop) {
             Box(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(430.dp)
+                        .height(260.dp)
                         .align(Alignment.TopCenter)
                         .drawWithCache {
                             val brush =
-                                Brush.verticalGradient(
-                                    0f to tonalStart.copy(alpha = 0.30f),
-                                    0.42f to tonalMiddle.copy(alpha = 0.14f),
-                                    1f to Color.Transparent,
-                                )
+                                Brush.verticalGradient(0f to tonalStart, 1f to tonalEnd)
                             onDrawBehind { drawRect(brush) }
                         },
             )
@@ -358,24 +423,7 @@ private fun HomeContent(
                             onLibrary = { navController.navigate(Screens.Library.route) { launchSingleTop = true } },
                         )
                     }
-                    item(key = "neko_taste_card", contentType = "taste_card") {
-                        com.noescape.nekodeck.ui.component.NekoTasteHomeCard(
-                            onOpenTasteScreen = {
-                                navController.navigate("neko_taste") { launchSingleTop = true }
-                            },
-                            onPlayRecommendation = { rec, allRecs ->
-                                val idx = allRecs.indexOf(rec).coerceAtLeast(0)
-                                playerConnection.playQueue(
-                                    ListQueue(
-                                        title = "Neko Taste Mix",
-                                        items = allRecs.map { it.song.toMediaItem() },
-                                        startIndex = idx,
-                                    ),
-                                )
-                            },
-                        )
-                    }
-                    if (uiState.showCategoryChips) {
+                    if (uiState.showCategoryChips && !uiState.homePage?.chips.isNullOrEmpty()) {
                         item(
                             key = "home_category_chips",
                             contentType = "category_chips",
@@ -384,7 +432,30 @@ private fun HomeContent(
                                 chips = uiState.homePage?.chips.orEmpty(),
                                 selectedChip = uiState.selectedChip,
                                 onChipSelected = { onAction(HomeAction.SelectChip(it)) },
-                                modifier = Modifier.animateItem(),
+                                modifier = homeItemMotion(animationsDisabled),
+                            )
+                        }
+                    }
+
+                    if (recentSongs.isNotEmpty()) {
+                        item(key = "home_recent_header", contentType = "section_header") {
+                            HomeSectionHeader(
+                                title = stringResource(R.string.recently_played),
+                                onClick = { navController.navigate("history") { launchSingleTop = true } },
+                                modifier = homeItemMotion(animationsDisabled),
+                            )
+                        }
+                        item(key = "home_recent_songs", contentType = "media_shelf") {
+                            KeepListeningSection(
+                                keepListening = recentSongs,
+                                mediaMetadata = mediaMetadata,
+                                isPlaying = isPlaying,
+                                navController = navController,
+                                playerConnection = playerConnection,
+                                menuState = menuState,
+                                haptic = haptic,
+                                scope = scope,
+                                modifier = homeItemMotion(animationsDisabled),
                             )
                         }
                     }
@@ -398,7 +469,7 @@ private fun HomeContent(
                             val title = remoteQuickPicks.title.takeIf(String::isNotBlank) ?: stringResource(R.string.quick_picks)
                             HomeSectionHeader(
                                 title = title,
-                                modifier = Modifier.animateItem(),
+                                modifier = homeItemMotion(animationsDisabled),
                                 actionContent = if (mix.isEmpty()) null else {
                                     {
                                         FilledTonalButton(onClick = {
@@ -423,7 +494,7 @@ private fun HomeContent(
                                 playerConnection = playerConnection,
                                 menuState = menuState,
                                 haptic = haptic,
-                                modifier = Modifier.animateItem(),
+                                modifier = homeItemMotion(animationsDisabled),
                             )
                         }
                     } else if (
@@ -436,7 +507,7 @@ private fun HomeContent(
                         ) {
                             HomeSectionHeader(
                                 title = stringResource(R.string.quick_picks),
-                                modifier = Modifier.animateItem(),
+                                modifier = homeItemMotion(animationsDisabled),
                             )
                         }
                         item(
@@ -452,7 +523,7 @@ private fun HomeContent(
                                 playerConnection = playerConnection,
                                 menuState = menuState,
                                 haptic = haptic,
-                                modifier = Modifier.animateItem(),
+                                modifier = homeItemMotion(animationsDisabled),
                             )
                         }
                     }
@@ -473,7 +544,7 @@ private fun HomeContent(
                                 section = section,
                                 navController = navController,
                                 onPlayAll = playAll,
-                                modifier = Modifier.animateItem(),
+                                modifier = homeItemMotion(animationsDisabled),
                             )
                         }
                         item(
@@ -490,7 +561,7 @@ private fun HomeContent(
                                 haptic = haptic,
                                 scope = scope,
                                 onOpenRemoteItem = { itemId -> onAction(HomeAction.OpenRemoteItem(itemId)) },
-                                modifier = Modifier.animateItem(),
+                                modifier = homeItemMotion(animationsDisabled),
                             )
                         }
                     }
@@ -503,7 +574,7 @@ private fun HomeContent(
                         ) {
                             HomeSectionHeader(
                                 title = stringResource(R.string.speed_dial),
-                                modifier = Modifier.animateItem(),
+                                modifier = homeItemMotion(animationsDisabled),
                             )
                         }
                         item(
@@ -519,12 +590,12 @@ private fun HomeContent(
                                 menuState = menuState,
                                 haptic = haptic,
                                 scope = scope,
-                                modifier = Modifier.animateItem(),
+                                modifier = homeItemMotion(animationsDisabled),
                             )
                         }
                     }
 
-                    if (uiState.keepListening.isNotEmpty()) {
+                    if (keepListening.isNotEmpty()) {
                         sectionSpacer("keep_listening")
                         item(
                             key = "home_keep_listening_header",
@@ -532,7 +603,7 @@ private fun HomeContent(
                         ) {
                             HomeSectionHeader(
                                 title = stringResource(R.string.keep_listening),
-                                modifier = Modifier.animateItem(),
+                                modifier = homeItemMotion(animationsDisabled),
                             )
                         }
                         item(
@@ -540,7 +611,7 @@ private fun HomeContent(
                             contentType = "media_shelf",
                         ) {
                             KeepListeningSection(
-                                keepListening = uiState.keepListening,
+                                keepListening = keepListening,
                                 mediaMetadata = mediaMetadata,
                                 isPlaying = isPlaying,
                                 navController = navController,
@@ -548,7 +619,30 @@ private fun HomeContent(
                                 menuState = menuState,
                                 haptic = haptic,
                                 scope = scope,
-                                modifier = Modifier.animateItem(),
+                                modifier = homeItemMotion(animationsDisabled),
+                            )
+                        }
+                    }
+
+                    if (albums.isNotEmpty()) {
+                        sectionSpacer("albums")
+                        item(key = "home_album_header", contentType = "section_header") {
+                            HomeSectionHeader(
+                                title = stringResource(R.string.albums),
+                                modifier = homeItemMotion(animationsDisabled),
+                            )
+                        }
+                        item(key = "home_albums", contentType = "media_shelf") {
+                            KeepListeningSection(
+                                keepListening = albums,
+                                mediaMetadata = mediaMetadata,
+                                isPlaying = isPlaying,
+                                navController = navController,
+                                playerConnection = playerConnection,
+                                menuState = menuState,
+                                haptic = haptic,
+                                scope = scope,
+                                modifier = homeItemMotion(animationsDisabled),
                             )
                         }
                     }
@@ -559,7 +653,7 @@ private fun HomeContent(
                             key = "home_account_playlists",
                             contentType = "media_shelf",
                         ) {
-                            Column(modifier = Modifier.animateItem()) {
+                            Column(modifier = homeItemMotion(animationsDisabled)) {
                                 AccountPlaylistsTitle(
                                     accountName = uiState.accountName,
                                     accountImageUrl = uiState.accountImageUrl,
@@ -587,7 +681,7 @@ private fun HomeContent(
                         ) {
                             HomeSectionHeader(
                                 title = stringResource(R.string.forgotten_favorites),
-                                modifier = Modifier.animateItem(),
+                                modifier = homeItemMotion(animationsDisabled),
                             )
                         }
                         item(
@@ -605,9 +699,28 @@ private fun HomeContent(
                                 playerConnection = playerConnection,
                                 menuState = menuState,
                                 haptic = haptic,
-                                modifier = Modifier.animateItem(),
+                                modifier = homeItemMotion(animationsDisabled),
                             )
                         }
+                    }
+
+                    sectionSpacer("taste")
+                    item(key = "neko_taste_card", contentType = "taste_card") {
+                        com.noescape.nekodeck.ui.component.NekoTasteHomeCard(
+                            onOpenTasteScreen = {
+                                navController.navigate("neko_taste") { launchSingleTop = true }
+                            },
+                            onPlayRecommendation = { rec, allRecs ->
+                                val idx = allRecs.indexOf(rec).coerceAtLeast(0)
+                                playerConnection.playQueue(
+                                    ListQueue(
+                                        title = "Neko Taste Mix",
+                                        items = allRecs.map { it.song.toMediaItem() },
+                                        startIndex = idx,
+                                    ),
+                                )
+                            },
+                        )
                     }
 
                     if (uiState.similarRecommendations.isNotEmpty()) {
@@ -625,53 +738,49 @@ private fun HomeContent(
                                 menuState = menuState,
                                 haptic = haptic,
                                 scope = scope,
-                                modifier = Modifier.animateItem(),
+                                modifier = homeItemMotion(animationsDisabled),
                             )
                         }
                     }
 
-                    uiState.homePage
-                        ?.sections
-                        .orEmpty()
-                        .filter(HomePage.Section::hasVisibleContent)
-                        .forEachIndexed { index, section ->
-                            val sectionKey = "${section.endpoint?.browseId ?: section.title}_$index"
-                            sectionSpacer("remote_$sectionKey")
-                            item(
-                                key = "home_remote_header_$sectionKey",
-                                contentType = "section_header",
-                            ) {
-                                val playAll =
-                                    remember(section.playEndpoint, playerConnection) {
-                                        section.playEndpoint?.let { endpoint ->
-                                            { playerConnection.playQueue(YouTubeQueue.playlist(endpoint)) }
-                                        }
+                    homeSections.forEachIndexed { index, section ->
+                        val sectionKey = "${section.endpoint?.browseId ?: section.title}_$index"
+                        sectionSpacer("remote_$sectionKey")
+                        item(
+                            key = "home_remote_header_$sectionKey",
+                            contentType = "section_header",
+                        ) {
+                            val playAll =
+                                remember(section.playEndpoint, playerConnection) {
+                                    section.playEndpoint?.let { endpoint ->
+                                        { playerConnection.playQueue(YouTubeQueue.playlist(endpoint)) }
                                     }
-                                HomePageSectionTitle(
-                                    section = section,
-                                    navController = navController,
-                                    onPlayAll = playAll,
-                                    modifier = Modifier.animateItem(),
-                                )
-                            }
-                            item(
-                                key = "home_remote_$sectionKey",
-                                contentType = "media_shelf",
-                            ) {
-                                HomePageSectionContent(
-                                    section = section,
-                                    mediaMetadata = mediaMetadata,
-                                    isPlaying = isPlaying,
-                                    navController = navController,
-                                    playerConnection = playerConnection,
-                                    menuState = menuState,
-                                    haptic = haptic,
-                                    scope = scope,
-                                    onOpenRemoteItem = { itemId -> onAction(HomeAction.OpenRemoteItem(itemId)) },
-                                    modifier = Modifier.animateItem(),
-                                )
-                            }
+                                }
+                            HomePageSectionTitle(
+                                section = section,
+                                navController = navController,
+                                onPlayAll = playAll,
+                                modifier = homeItemMotion(animationsDisabled),
+                            )
                         }
+                        item(
+                            key = "home_remote_$sectionKey",
+                            contentType = "media_shelf",
+                        ) {
+                            HomePageSectionContent(
+                                section = section,
+                                mediaMetadata = mediaMetadata,
+                                isPlaying = isPlaying,
+                                navController = navController,
+                                playerConnection = playerConnection,
+                                menuState = menuState,
+                                haptic = haptic,
+                                scope = scope,
+                                onOpenRemoteItem = { itemId -> onAction(HomeAction.OpenRemoteItem(itemId)) },
+                                modifier = homeItemMotion(animationsDisabled),
+                            )
+                        }
+                    }
 
                     if (uiState.isLoadingMore) {
                         item(
@@ -681,12 +790,25 @@ private fun HomeContent(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier =
-                                    Modifier
+                                    homeItemMotion(animationsDisabled)
                                         .fillMaxWidth()
-                                        .padding(32.dp)
-                                        .animateItem(),
+                                        .padding(24.dp),
                             ) {
-                                LoadingIndicator()
+                                if (animationsDisabled) {
+                                    val loadingLabel = stringResource(R.string.loading)
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth(0.4f)
+                                            .height(4.dp)
+                                            .background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraSmall)
+                                            .semantics {
+                                                contentDescription = loadingLabel
+                                                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                                            },
+                                    )
+                                } else {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(0.4f))
+                                }
                             }
                         }
                     }
@@ -695,6 +817,17 @@ private fun HomeContent(
         }
     }
 }
+
+private fun LazyItemScope.homeItemMotion(animationsDisabled: Boolean): Modifier =
+    if (animationsDisabled) {
+        Modifier
+    } else {
+        Modifier.animateItem(
+            fadeInSpec = tween(durationMillis = 160),
+            placementSpec = SonoraMotion.navigationSpring(),
+            fadeOutSpec = null,
+        )
+    }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.sectionSpacer(key: String) {
     item(

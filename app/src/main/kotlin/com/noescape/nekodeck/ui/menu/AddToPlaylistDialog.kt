@@ -70,6 +70,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -206,6 +208,7 @@ fun AddToPlaylistDialog(
     onAddComplete: ((songCount: Int, playlistNames: List<String>) -> Unit)? = null,
 ) {
     val database = LocalDatabase.current
+    val haptics = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val allPlaylists by database.playlistsByCreateDateAsc().collectAsStateWithLifecycle(initialValue = emptyList())
     val playlistPlayCounts by database.playlistPlayCounts().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -656,6 +659,7 @@ fun AddToPlaylistDialog(
                                                 .filter { successfullyAddedPlaylistIds.contains(it.id) }
                                                 .map { it.playlist.name }
                                         if (addedPlaylistNames.isNotEmpty()) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                                             onAddComplete?.invoke(currentSongIds.size, addedPlaylistNames)
                                         }
 

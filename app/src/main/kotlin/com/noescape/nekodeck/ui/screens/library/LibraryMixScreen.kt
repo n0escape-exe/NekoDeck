@@ -91,7 +91,7 @@ import com.noescape.nekodeck.spotify.SpotifyLibraryViewModel
 import com.noescape.nekodeck.spotify.SpotifyMapper
 import com.noescape.nekodeck.spotify.models.SpotifyPlaylist
 import com.noescape.nekodeck.ui.component.ExpressivePullToRefreshBox
-import com.noescape.nekodeck.ui.utils.navigateToAlbum
+import com.noescape.nekodeck.ui.component.ReportDockScrollTop
 import com.noescape.nekodeck.ui.utils.navigateToArtist
 import com.noescape.nekodeck.utils.rememberPreference
 import com.noescape.nekodeck.viewmodels.LibraryMixViewModel
@@ -107,7 +107,8 @@ import com.noescape.nekodeck.viewmodels.MostPlayedAlbumUiState
 fun LibraryMixScreen(
     navController: NavController,
     filterContent: (@Composable () -> Unit)?,
-    selectedTagIds: Set<String>,
+    playlistTagMatches: Set<String>?,
+    hasSelectedTags: Boolean,
     onTabSelected: (LibraryFilter) -> Unit,
     viewModel: LibraryMixViewModel = hiltViewModel(),
     spotifyLibraryViewModel: SpotifyLibraryViewModel = hiltViewModel(),
@@ -142,17 +143,12 @@ fun LibraryMixScreen(
     val spotifyPlaylists by spotifyLibraryViewModel.playlists.collectAsStateWithLifecycle()
     val (showSpotifyPlaylists) = rememberPreference(ShowSpotifyPlaylistsKey, false)
 
-    val filteredPlaylistIds by database
-        .playlistIdsByTags(
-            if (selectedTagIds.isEmpty()) emptyList() else selectedTagIds.toList(),
-        ).collectAsState(initial = emptyList())
-
     val visiblePlaylists =
-        remember(playlists, selectedTagIds, filteredPlaylistIds) {
+        remember(playlists, hasSelectedTags, playlistTagMatches) {
             playlists.filter { playlist ->
                 val name = playlist.playlist.name
                 val matchesName = !name.contains("episode", ignoreCase = true)
-                val matchesTags = selectedTagIds.isEmpty() || playlist.id in filteredPlaylistIds
+                val matchesTags = !hasSelectedTags || playlistTagMatches?.contains(playlist.id) == true
                 matchesName && matchesTags
             }
         }
@@ -182,6 +178,9 @@ fun LibraryMixScreen(
             .asPaddingValues()
             .calculateBottomPadding() + 12.dp
 
+    val lazyListState = rememberLazyListState()
+    ReportDockScrollTop { !lazyListState.canScrollBackward }
+
     Box(modifier = Modifier.fillMaxSize()) {
         ExpressivePullToRefreshBox(
             isRefreshing = refreshState is LibraryRefreshState.Loading,
@@ -190,11 +189,10 @@ fun LibraryMixScreen(
             indicatorOffset = LibraryPullToRefreshIndicatorOffset,
         ) {
             LazyColumn(
-                state = rememberLazyListState(),
+                state = lazyListState,
                 verticalArrangement = Arrangement.spacedBy(24.dp),
                 contentPadding =
                     PaddingValues(
-                        top = LibraryHeaderContentPadding,
                         bottom = playerAwareBottomPadding,
                     ),
                 modifier = Modifier.fillMaxSize(),
@@ -222,7 +220,9 @@ fun LibraryMixScreen(
 
                         MostPlayedAlbumSpotlightCard(
                             album = album,
-                            onOpenAlbum = { navController.navigateToAlbum(album.id) },
+                            onOpenAlbum = {
+                                navController.openLibraryAlbum(album.id, album.title, album.thumbnailUrl, fromSpotlight = true)
+                            },
                             onPlayAll = playAlbum,
                             onShuffle = shuffleAlbum,
                         )
@@ -1200,6 +1200,7 @@ private fun MostPlayedAlbumSpotlightCard(
                 Box(
                     modifier =
                         Modifier
+                            .libraryAlbumArtworkSource(album.id, fromSpotlight = true)
                             .size(64.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .background(primaryColor.copy(alpha = 0.16f)),

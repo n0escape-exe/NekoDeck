@@ -32,7 +32,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -46,7 +48,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,14 +82,13 @@ import com.noescape.nekodeck.constants.AlbumFilterKey
 import com.noescape.nekodeck.constants.AlbumSortDescendingKey
 import com.noescape.nekodeck.constants.AlbumSortType
 import com.noescape.nekodeck.constants.AlbumSortTypeKey
-import com.noescape.nekodeck.constants.HideExplicitKey
 import com.noescape.nekodeck.constants.YtmSyncKey
 import com.noescape.nekodeck.playback.queues.LocalAlbumRadio
 import com.noescape.nekodeck.ui.component.ItemThumbnail
 import com.noescape.nekodeck.ui.component.LocalMenuState
+import com.noescape.nekodeck.ui.component.ReportDockScrollTop
 import com.noescape.nekodeck.ui.menu.AlbumMenu
 import com.noescape.nekodeck.ui.screens.Screens
-import com.noescape.nekodeck.ui.utils.navigateToAlbum
 import com.noescape.nekodeck.utils.rememberEnumPreference
 import com.noescape.nekodeck.utils.rememberPreference
 import com.noescape.nekodeck.viewmodels.LibraryAlbumsViewModel
@@ -96,14 +97,11 @@ import com.noescape.nekodeck.viewmodels.LibraryAlbumsViewModel
 @Composable
 fun LibraryAlbumsScreen(
     navController: NavController,
-    onDeselect: () -> Unit,
     viewModel: LibraryAlbumsViewModel = hiltViewModel(),
 ) {
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
     val playerConnection = LocalPlayerConnection.current ?: return
-    val isPlaying by playerConnection.isPlaying.collectAsState()
-    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val coroutineScope = rememberCoroutineScope()
     val database = LocalDatabase.current
 
@@ -115,9 +113,11 @@ fun LibraryAlbumsScreen(
         )
     val (sortDescending, onSortDescendingChange) = rememberPreference(AlbumSortDescendingKey, true)
     val (ytmSync) = rememberPreference(YtmSyncKey, true)
-    val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
 
     var isGridView by rememberSaveable { mutableStateOf(true) }
+    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
+    ReportDockScrollTop { if (isGridView) !gridState.canScrollBackward else !listState.canScrollBackward }
 
     LaunchedEffect(ytmSync, filter) {
         if (ytmSync) {
@@ -125,19 +125,13 @@ fun LibraryAlbumsScreen(
         }
     }
 
-    val albums by viewModel.allAlbums.collectAsStateWithLifecycle()
+    val albumCollection by viewModel.allAlbums.collectAsStateWithLifecycle()
+    val albums = albumCollection.orEmpty()
     val refreshState by viewModel.refreshState.collectAsStateWithLifecycle()
     val refreshLibrary = remember(viewModel, filter) { { viewModel.refresh(filter) } }
     val onRefreshErrorShown = remember(viewModel) { { viewModel.onRefreshErrorShown() } }
 
     val featuredAlbum = albums.firstOrNull()
-
-    val filteredAlbums =
-        if (hideExplicit) {
-            albums.filter { !it.album.explicit }
-        } else {
-            albums
-        }
     val openSearch = remember(navController) { { navController.navigate(Screens.Search.route) } }
 
     // Issue 2: player-aware bottom padding
@@ -154,13 +148,12 @@ fun LibraryAlbumsScreen(
         modifier = Modifier.fillMaxSize(),
         indicatorOffset = LibraryPullToRefreshIndicatorOffset,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(top = LibraryHeaderContentPadding),
-        ) {
-            // Sub-header controls (Sort dropdown, genres/filters, list/grid toggle)
+        Column(modifier = Modifier.fillMaxSize()) {
+            LibraryCollectionHeading(
+                titleRes = R.string.albums,
+                count = albumCollection?.let { pluralStringResource(R.plurals.n_album, it.size, it.size) },
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
             Row(
                 modifier =
                     Modifier
@@ -368,27 +361,40 @@ fun LibraryAlbumsScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Main albums list or grid layout
-            if (isGridView) {
+            if (albumCollection == null) {
+                LibraryCollectionLoading(R.drawable.album, Modifier.padding(horizontal = 24.dp))
+            } else if (isGridView) {
+                val gridAlbums = remember(albums) { if (albums.isEmpty()) albums else albums.subList(1, albums.size) }
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(4), // 4-column albums grid
+                    columns = GridCells.Adaptive(138.dp),
+                    state = gridState,
                     contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = playerAwareBottomPadding),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    // Featured Album spotlight card span all 4 columns
-                    item(span = { GridItemSpan(4) }, key = "featured_album_card") {
-                        featuredAlbum?.let { album ->
+                    if (featuredAlbum != null) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "featured_album_card") {
+                            val album = featuredAlbum
                             Box(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(36.dp))
                                         .background(MaterialTheme.colorScheme.primaryContainer)
-                                        .clickable {
-                                            navController.navigateToAlbum(album.id)
-                                        }.padding(20.dp),
+                                        .combinedClickable(
+                                            onClick = { navController.openLibraryAlbum(album) },
+                                            onLongClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                menuState.show {
+                                                    AlbumMenu(
+                                                        originalAlbum = album,
+                                                        navController = navController,
+                                                        onDismiss = menuState::dismiss,
+                                                    )
+                                                }
+                                            },
+                                        ).padding(20.dp),
                             ) {
                                 Column {
                                     Row(
@@ -401,9 +407,8 @@ fun LibraryAlbumsScreen(
                                             isPlaying = false,
                                             shape = RoundedCornerShape(24.dp),
                                             contentScale = ContentScale.Crop,
-                                            modifier =
-                                                Modifier
-                                                    .size(80.dp),
+                                            placeholderIconRes = R.drawable.album,
+                                            modifier = Modifier.libraryAlbumArtworkSource(album.id).size(80.dp),
                                         )
 
                                         Spacer(modifier = Modifier.width(16.dp))
@@ -494,28 +499,25 @@ fun LibraryAlbumsScreen(
                         }
                     }
 
-                    if (filteredAlbums.isEmpty()) {
-                        item(
-                            span = { GridItemSpan(4) },
-                            key = "albums_empty",
-                            contentType = "library_empty_state",
-                        ) {
-                            LibraryEmptyState(
-                                iconRes = R.drawable.ic_neko_mascot,
+                    if (albums.isEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "albums_empty", contentType = "library_collection_state") {
+                            LibraryCollectionEmpty(
+                                iconRes = R.drawable.album,
+                                titleRes = R.string.no_results_found,
                                 actionLabelRes = R.string.search_yt_music,
                                 onAction = openSearch,
                             )
                         }
                     }
 
-                    // 4-column albums list
-                    items(filteredAlbums, key = { it.id }) { album ->
+                    items(gridAlbums, key = { it.id }, contentType = { "album_grid_card" }) { album ->
                         Column(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.large)
                                     .combinedClickable(
-                                        onClick = { navController.navigateToAlbum(album.id) },
+                                        onClick = { navController.openLibraryAlbum(album) },
                                         onLongClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             menuState.show {
@@ -532,16 +534,16 @@ fun LibraryAlbumsScreen(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .aspectRatio(1f)
-                                        .clip(RoundedCornerShape(22.dp)),
+                                        .aspectRatio(1f),
                             ) {
                                 ItemThumbnail(
                                     thumbnailUrl = album.album.thumbnailUrl,
                                     isActive = false,
                                     isPlaying = false,
-                                    shape = RoundedCornerShape(22.dp),
+                                    shape = MaterialTheme.shapes.large,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
+                                    placeholderIconRes = R.drawable.album,
+                                    modifier = Modifier.libraryAlbumArtworkSource(album.id).fillMaxSize(),
                                 )
                                 // Play Overlay button on cover
                                 Box(
@@ -549,7 +551,7 @@ fun LibraryAlbumsScreen(
                                         Modifier
                                             .align(Alignment.BottomEnd)
                                             .padding(6.dp)
-                                            .size(24.dp)
+                                            .size(40.dp)
                                             .clip(CircleShape)
                                             .background(MaterialTheme.colorScheme.primary)
                                             .clickable {
@@ -563,24 +565,24 @@ fun LibraryAlbumsScreen(
                                 ) {
                                     Icon(
                                         painter = painterResource(id = R.drawable.play),
-                                        contentDescription = null,
+                                        contentDescription = stringResource(R.string.play),
                                         tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(12.dp),
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(9.dp))
                             Text(
                                 text = album.album.title,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onBackground,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = album.artists.joinToString(", ") { it.name },
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -588,31 +590,32 @@ fun LibraryAlbumsScreen(
                     }
                 }
             } else {
-                // List View
                 LazyColumn(
+                    state = listState,
                     contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = playerAwareBottomPadding),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    if (filteredAlbums.isEmpty()) {
-                        item(key = "albums_empty", contentType = "library_empty_state") {
-                            LibraryEmptyState(
-                                iconRes = R.drawable.ic_neko_mascot,
+                    if (albums.isEmpty()) {
+                        item(key = "albums_empty", contentType = "library_collection_state") {
+                            LibraryCollectionEmpty(
+                                iconRes = R.drawable.album,
+                                titleRes = R.string.no_results_found,
                                 actionLabelRes = R.string.search_yt_music,
                                 onAction = openSearch,
                             )
                         }
                     }
 
-                    items(filteredAlbums, key = { it.id }) { album ->
+                    items(albums, key = { it.id }, contentType = { "album_list_row" }) { album ->
                         Row(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(28.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                                    .clip(MaterialTheme.shapes.large)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                     .combinedClickable(
-                                        onClick = { navController.navigateToAlbum(album.id) },
+                                        onClick = { navController.openLibraryAlbum(album) },
                                         onLongClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             menuState.show {
@@ -632,9 +635,8 @@ fun LibraryAlbumsScreen(
                                 isPlaying = false,
                                 shape = RoundedCornerShape(20.dp),
                                 contentScale = ContentScale.Crop,
-                                modifier =
-                                    Modifier
-                                        .size(60.dp),
+                                placeholderIconRes = R.drawable.album,
+                                modifier = Modifier.libraryAlbumArtworkSource(album.id).size(58.dp),
                             )
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {

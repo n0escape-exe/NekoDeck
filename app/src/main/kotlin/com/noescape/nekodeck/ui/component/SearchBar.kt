@@ -9,7 +9,7 @@ package com.noescape.nekodeck.ui.component
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -29,13 +29,12 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CornerSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -56,13 +55,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -79,12 +80,15 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.util.lerp
+import com.noescape.nekodeck.LocalAnimationsDisabled
 import com.noescape.nekodeck.constants.AppBarHeight
+import com.noescape.nekodeck.ui.theme.SonoraMotion
 import kotlin.math.max
 
 @ExperimentalMaterial3Api
@@ -112,52 +116,53 @@ fun TopSearch(
     leftFocusRequester: FocusRequester? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val animationProgress: Float by animateFloatAsState(
+    val motionDisabled = LocalAnimationsDisabled.current
+    val animationProgress by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
-        animationSpec = tween(durationMillis = AnimationDurationMillis),
+        animationSpec = if (motionDisabled) snap() else SonoraMotion.navigationSpring(),
         label = "SearchBarAnimation",
     )
 
-    val defaultInputFieldShape = SearchBarDefaults.inputFieldShape
-    val defaultFullScreenShape = SearchBarDefaults.fullScreenShape
-    val animatedShape by remember {
-        derivedStateOf {
-            when {
-                shape == defaultInputFieldShape -> {
-                    val animatedRadius = SearchBarCornerRadius * (1 - animationProgress)
-                    RoundedCornerShape(CornerSize(animatedRadius))
-                }
-
-                animationProgress == 1f -> {
-                    defaultFullScreenShape
-                }
-
-                else -> {
-                    shape
-                }
-            }
+    val fullScreenShape = SearchBarDefaults.fullScreenShape
+    val animatedShape = remember(shape, fullScreenShape) {
+        val cornerScale = { 1f - animationProgress.coerceIn(0f, 1f) }
+        val morphShape = if (shape is CornerBasedShape) {
+            shape.copy(
+                topStart = shape.topStart.scaled(cornerScale),
+                topEnd = shape.topEnd.scaled(cornerScale),
+                bottomEnd = shape.bottomEnd.scaled(cornerScale),
+                bottomStart = shape.bottomStart.scaled(cornerScale),
+            )
+        } else {
+            shape
+        }
+        object : Shape {
+            override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+                when (animationProgress.coerceIn(0f, 1f)) {
+                    0f -> shape
+                    1f -> fullScreenShape
+                    else -> morphShape
+                }.createOutline(size, layoutDirection, density)
         }
     }
+    val showSuggestions by remember { derivedStateOf { animationProgress > 0.12f } }
+    val progress = animationProgress.coerceIn(0f, 1f)
 
     val topInset = windowInsets.asPaddingValues().calculateTopPadding()
     val startInset = windowInsets.asPaddingValues().calculateStartPadding(LocalLayoutDirection.current)
     val endInset = windowInsets.asPaddingValues().calculateEndPadding(LocalLayoutDirection.current)
 
     val topPadding = SearchBarVerticalPadding + topInset
-    val animatedSurfaceTopPadding = lerp(topPadding, 0.dp, animationProgress)
-    val animatedInputFieldPadding by remember {
-        derivedStateOf {
-            PaddingValues(
-                start = startInset * animationProgress,
-                top = topPadding * animationProgress,
-                end = endInset * animationProgress,
-                bottom = SearchBarVerticalPadding * animationProgress,
-            )
-        }
-    }
+    val animatedSurfaceTopPadding = lerp(topPadding, 0.dp, progress)
+    val animatedInputFieldPadding = PaddingValues(
+        start = startInset * progress,
+        top = topPadding * progress,
+        end = endInset * progress,
+        bottom = SearchBarVerticalPadding * progress,
+    )
 
     BoxWithConstraints(
-        modifier = modifier.offset { IntOffset(x = 0, y = 0) },
+        modifier = modifier,
         propagateMinConstraints = true,
     ) {
         val height: Dp
@@ -165,27 +170,25 @@ fun TopSearch(
         val startPadding: Dp
         val endPadding: Dp
         with(LocalDensity.current) {
-            val startWidth = constraints.maxWidth.toFloat()
             val startHeight =
                 max(constraints.minHeight, InputFieldHeight.roundToPx())
                     .coerceAtMost(constraints.maxHeight)
                     .toFloat()
-            val endWidth = constraints.maxWidth.toFloat()
             val endHeight = constraints.maxHeight.toFloat()
 
-            height = lerp(startHeight, endHeight, animationProgress).toDp()
-            width = lerp(startWidth, endWidth, animationProgress).toDp()
+            height = lerp(startHeight, endHeight, progress).toDp()
+            width = constraints.maxWidth.toDp()
             startPadding =
                 lerp(
                     (SearchBarHorizontalPadding + startInset).roundToPx().toFloat(),
                     0f,
-                    animationProgress,
+                    progress,
                 ).toDp()
             endPadding =
                 lerp(
                     (SearchBarHorizontalPadding + endInset).roundToPx().toFloat(),
                     0f,
-                    animationProgress,
+                    progress,
                 ).toDp()
         }
 
@@ -238,8 +241,12 @@ fun TopSearch(
                     leftFocusRequester = leftFocusRequester,
                 )
 
-                if (animationProgress > 0) {
-                    Column(Modifier.alpha(animationProgress)) {
+                if (showSuggestions) {
+                    Column(Modifier.graphicsLayer {
+                        val reveal = ((animationProgress - 0.12f) / 0.55f).coerceIn(0f, 1f)
+                        alpha = reveal
+                        translationY = 8.dp.toPx() * (1f - reveal)
+                    }) {
                         HorizontalDivider(color = colors.dividerColor)
                         content()
                     }
@@ -375,8 +382,11 @@ private fun TextRange.coerceInText(textLength: Int): TextRange =
 
 // Measurement specs
 val InputFieldHeight = 48.dp
-private val SearchBarCornerRadius: Dp = InputFieldHeight / 2
 internal val SearchBarVerticalPadding: Dp = 8.dp
 internal val SearchBarHorizontalPadding: Dp = 12.dp
 val SearchBarIconOffsetX: Dp = 4.dp
-private const val AnimationDurationMillis: Int = 300
+
+private fun CornerSize.scaled(fraction: () -> Float): CornerSize = object : CornerSize {
+    override fun toPx(shapeSize: Size, density: Density): Float =
+        this@scaled.toPx(shapeSize, density) * fraction()
+}

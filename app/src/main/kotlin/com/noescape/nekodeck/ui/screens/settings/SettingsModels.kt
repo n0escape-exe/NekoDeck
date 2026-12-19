@@ -12,29 +12,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 
 @Immutable
-data class SettingsProfileState(
-    val isLoading: Boolean,
-    val isLoggedIn: Boolean,
-    val accountName: String,
-    val accountEmail: String,
-    val accountImageUrl: String?,
-)
-
-@Immutable
-data class SettingsGroup(
+internal data class SettingsGroup(
+    val key: String,
     val title: String,
     val items: List<SettingsItem>,
+    val quickAccessItems: List<SettingsItem> = emptyList(),
 )
 
 @Immutable
-data class SettingsItem(
+internal data class SettingsItem(
     val key: String,
     val icon: Painter,
     val title: String,
-    val subtitle: String? = null,
+    val subtitle: String,
+    val accentColor: Color,
     val badge: String? = null,
     val showUpdateIndicator: Boolean = false,
-    val accentColor: Color = Color.Unspecified,
-    val keywords: List<String> = emptyList(),
     val onClick: () -> Unit,
 )

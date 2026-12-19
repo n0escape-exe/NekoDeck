@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
+import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +49,7 @@ import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
@@ -76,8 +78,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -87,6 +87,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -98,6 +101,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Size
 import kotlinx.coroutines.CoroutineScope
+import com.noescape.nekodeck.LocalAnimationsDisabled
 import com.noescape.nekodeck.R
 import com.noescape.nekodeck.constants.ListItemHeight
 import com.noescape.nekodeck.constants.ListThumbnailSize
@@ -151,7 +155,6 @@ import kotlin.math.roundToInt
 import kotlin.random.Random
 import com.noescape.nekodeck.ui.utils.SnapLayoutInfoProvider as buildSnapLayoutInfoProvider
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomeCategoryChips(
     chips: List<HomePage.Chip>,
@@ -159,14 +162,24 @@ fun HomeCategoryChips(
     onChipSelected: (HomePage.Chip) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (chips.isEmpty()) return
+
+    val colors = MaterialTheme.colorScheme
+    val chipColors =
+        FilterChipDefaults.filterChipColors(
+            containerColor = colors.surfaceContainer,
+            labelColor = colors.onSurface,
+            selectedContainerColor = colors.primaryContainer,
+            selectedLabelColor = colors.onPrimaryContainer,
+            selectedLeadingIconColor = colors.onPrimaryContainer,
+        )
     Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = 76.dp)
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         chips.forEach { chip ->
             val selected = chip == selectedChip
@@ -192,15 +205,8 @@ fun HomeCategoryChips(
                     } else {
                         null
                     },
-                shapes = FilterChipDefaults.shapes(),
-                colors =
-                    FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
-                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
+                shape = MaterialTheme.shapes.small,
+                colors = chipColors,
                 border = null,
             )
         }
@@ -223,9 +229,15 @@ fun HomeSectionHeader(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .then(if (onClick != null && actionContent == null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .heightIn(min = 56.dp)
+                .then(
+                    if (onClick != null && actionContent == null) {
+                        Modifier.clickable(role = Role.Button, onClick = onClick)
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         thumbnail?.invoke()
         Column(
@@ -234,24 +246,30 @@ fun HomeSectionHeader(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
-                    .then(if (onClick != null && actionContent != null) Modifier.clickable(onClick = onClick) else Modifier),
+                    .then(
+                        if (onClick != null && actionContent != null) {
+                            Modifier.clickable(role = Role.Button, onClick = onClick)
+                        } else {
+                            Modifier
+                        },
+                    ),
         ) {
             label?.let {
                 Text(
                     text = it,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.headlineSmallEmphasized,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
             )
         }
         if (actionContent != null) {
@@ -260,7 +278,8 @@ fun HomeSectionHeader(
             Icon(
                 painter = painterResource(R.drawable.arrow_forward),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -315,13 +334,14 @@ fun QuickPicksSection(
                     val song = distinctQuickPicks[index]
                     val isActive = song.id == mediaMetadata?.id
                     val context = LocalContext.current
+                    val crossfade = !LocalAnimationsDisabled.current
                     val imageRequest =
-                        remember(song.song.thumbnailUrl, requestWidthPx, requestHeightPx) {
+                        remember(context, song.song.thumbnailUrl, requestWidthPx, requestHeightPx, crossfade) {
                             ImageRequest
                                 .Builder(context)
                                 .data(song.song.thumbnailUrl)
                                 .size(Size(requestWidthPx, requestHeightPx))
-                                .crossfade(true)
+                                .crossfade(crossfade)
                                 .build()
                         }
 
@@ -370,19 +390,6 @@ fun QuickPicksSection(
                             modifier = Modifier.fillMaxSize(),
                         )
 
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            0f to Color.Transparent,
-                                            0.48f to Color.Black.copy(alpha = 0.08f),
-                                            1f to Color.Black.copy(alpha = 0.84f),
-                                        ),
-                                    ),
-                        )
-
                         if (isActive && isPlaying) {
                             Surface(
                                 color = MaterialTheme.colorScheme.primary,
@@ -405,28 +412,11 @@ fun QuickPicksSection(
                             }
                         }
 
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier =
-                                Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(20.dp),
-                        ) {
-                            Text(
-                                text = song.song.title,
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = Color.White,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = song.artists.joinToString { it.name },
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = Color.White.copy(alpha = 0.78f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        QuickPickCaption(
+                            title = song.song.title,
+                            subtitle = remember(song.artists) { song.artists.joinToString { it.name } },
+                            modifier = Modifier.align(Alignment.BottomStart),
+                        )
                     }
                 }
             }
@@ -578,13 +568,14 @@ fun RemoteQuickPicksSection(
                     val song = songs[index]
                     val isActive = song.id == mediaMetadata?.id
                     val context = LocalContext.current
+                    val crossfade = !LocalAnimationsDisabled.current
                     val imageRequest =
-                        remember(song.thumbnail, requestWidthPx, requestHeightPx) {
+                        remember(context, song.thumbnail, requestWidthPx, requestHeightPx, crossfade) {
                             ImageRequest
                                 .Builder(context)
                                 .data(song.thumbnail)
                                 .size(Size(requestWidthPx, requestHeightPx))
-                                .crossfade(true)
+                                .crossfade(crossfade)
                                 .build()
                         }
 
@@ -632,19 +623,6 @@ fun RemoteQuickPicksSection(
                             modifier = Modifier.fillMaxSize(),
                         )
 
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            0f to Color.Transparent,
-                                            0.48f to Color.Black.copy(alpha = 0.08f),
-                                            1f to Color.Black.copy(alpha = 0.84f),
-                                        ),
-                                    ),
-                        )
-
                         if (isActive && isPlaying) {
                             Surface(
                                 color = MaterialTheme.colorScheme.primary,
@@ -667,28 +645,11 @@ fun RemoteQuickPicksSection(
                             }
                         }
 
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier =
-                                Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(20.dp),
-                        ) {
-                            Text(
-                                text = song.title,
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = Color.White,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = song.artists.joinToString { artist -> artist.name },
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = Color.White.copy(alpha = 0.78f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        QuickPickCaption(
+                            title = song.title,
+                            subtitle = remember(song.artists) { song.artists.joinToString { it.name } },
+                            modifier = Modifier.align(Alignment.BottomStart),
+                        )
                     }
                 }
             }
@@ -1178,6 +1139,33 @@ private fun SpeedDialRandomTile(
     }
 }
 
+@Composable
+private fun QuickPickCaption(title: String, subtitle: String, modifier: Modifier = Modifier) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun KeepListeningSection(
@@ -1201,11 +1189,14 @@ fun KeepListeningSection(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val startPadding = systemBarPadding.calculateStartPadding(layoutDirection) + 16.dp
         val endPadding = systemBarPadding.calculateEndPadding(layoutDirection) + 16.dp
-        val cardWidth = (maxWidth - startPadding - 40.dp).coerceIn(280.dp, 360.dp)
+        val cardWidth = ((maxWidth - startPadding - endPadding) * 0.42f).coerceIn(112.dp, 176.dp)
+        val carouselState = rememberLazyListState()
 
         LazyRow(
+            state = carouselState,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(start = startPadding, end = endPadding),
+            flingBehavior = rememberSnapFlingBehavior(lazyListState = carouselState, snapPosition = SnapPosition.Start),
         ) {
             items(
                 items = distinctItems,
@@ -1329,7 +1320,7 @@ private fun KeepListeningResumeCard(
             is Artist -> pluralStringResource(R.plurals.n_song, item.songCount, item.songCount)
             is Playlist -> pluralStringResource(R.plurals.n_song, item.songCount, item.songCount)
         }
-    val thumbnailShape = if (item is Artist) CircleShape else MaterialTheme.shapes.large
+    val thumbnailShape = if (item is Artist) CircleShape else MaterialTheme.shapes.medium
     val placeholderIcon =
         when (item) {
             is Song -> R.drawable.music_note
@@ -1338,32 +1329,10 @@ private fun KeepListeningResumeCard(
             is Playlist -> R.drawable.queue_music
         }
 
-    Surface(
-        color =
-            if (isActive) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-        contentColor =
-            if (isActive) {
-                MaterialTheme.colorScheme.onSecondaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-        shape = MaterialTheme.shapes.extraLarge,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier =
-            modifier
-                .heightIn(min = 120.dp)
-                .focusable()
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    Column(
+        modifier = modifier.combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(12.dp),
-        ) {
+        Box {
             ItemThumbnail(
                 thumbnailUrl = item.homeThumbnailUrl(),
                 isActive = isActive,
@@ -1371,60 +1340,36 @@ private fun KeepListeningResumeCard(
                 shape = thumbnailShape,
                 placeholderIconRes = placeholderIcon,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(96.dp),
+                modifier = Modifier.fillMaxWidth(),
             )
-            Column(
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color =
-                        if (isActive) {
-                            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
             if (item is Song) {
                 FilledIconButton(
                     onClick = onClick,
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(48.dp),
                 ) {
                     Icon(
-                        painter =
-                            painterResource(
-                                if (isActive && isPlaying) R.drawable.pause else R.drawable.play,
-                            ),
+                        painter = painterResource(if (isActive && isPlaying) R.drawable.pause else R.drawable.play),
                         contentDescription =
                             stringResource(if (isActive && isPlaying) R.string.widget_pause else R.string.play),
                     )
                 }
-            } else {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.arrow_forward),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
         }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -1577,10 +1522,7 @@ fun AccountPlaylistsSection(
     val distinctPlaylists = remember(accountPlaylists) { accountPlaylists.distinctBy { it.id } }
 
     LazyRow(
-        contentPadding =
-            WindowInsets.systemBars
-                .only(WindowInsetsSides.Horizontal)
-                .asPaddingValues(),
+        contentPadding = homeGridShelfPadding(),
         modifier = modifier,
     ) {
         items(
@@ -1628,11 +1570,14 @@ fun SimilarRecommendationsSection(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val startPadding = systemBarPadding.calculateStartPadding(layoutDirection) + 16.dp
         val endPadding = systemBarPadding.calculateEndPadding(layoutDirection) + 16.dp
-        val deckWidth = (maxWidth - startPadding - 24.dp).coerceIn(312.dp, 480.dp)
+        val deckWidth = (maxWidth - startPadding - 20.dp).coerceIn(240.dp, 440.dp)
+        val carouselState = rememberLazyListState()
 
         LazyRow(
+            state = carouselState,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(start = startPadding, end = endPadding),
+            flingBehavior = rememberSnapFlingBehavior(lazyListState = carouselState, snapPosition = SnapPosition.Start),
         ) {
             items(
                 items = distinctRecommendations,
@@ -1686,8 +1631,8 @@ private fun SimilarDiscoveryDeck(
         }
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.86f),
-        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier,
     ) {
@@ -1767,10 +1712,7 @@ fun HomePageSectionContent(
     }
 
     LazyRow(
-        contentPadding =
-            WindowInsets.systemBars
-                .only(WindowInsetsSides.Horizontal)
-                .asPaddingValues(),
+        contentPadding = homeGridShelfPadding(),
         modifier = modifier,
     ) {
         items(
@@ -1793,6 +1735,16 @@ fun HomePageSectionContent(
     }
 }
 
+@Composable
+private fun homeGridShelfPadding(): PaddingValues {
+    val layoutDirection = LocalLayoutDirection.current
+    val insets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues()
+    return PaddingValues(
+        start = insets.calculateStartPadding(layoutDirection) + 10.dp,
+        end = insets.calculateEndPadding(layoutDirection) + 10.dp,
+    )
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FeaturedPlaylistCardsSection(
@@ -1812,10 +1764,13 @@ private fun FeaturedPlaylistCardsSection(
     val endPadding = horizontalInsets.calculateEndPadding(layoutDirection) + 16.dp
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val cardWidth = (maxWidth - 40.dp).coerceAtLeast(264.dp).coerceAtMost(520.dp)
+        val cardWidth = (maxWidth - 40.dp).coerceIn(240.dp, 480.dp)
+        val carouselState = rememberLazyListState()
         LazyRow(
+            state = carouselState,
             contentPadding = PaddingValues(start = startPadding, end = endPadding),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
+            flingBehavior = rememberSnapFlingBehavior(lazyListState = carouselState, snapPosition = SnapPosition.Start),
         ) {
             items(
                 items = section.featuredCards,
@@ -1891,9 +1846,9 @@ private fun FeaturedPlaylistCard(
         }
 
     Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.86f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier,
     ) {
         Column(
@@ -2284,6 +2239,7 @@ fun HomePageSectionTitle(
                 {
                     OutlinedButton(
                         onClick = playAll,
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.heightIn(min = 40.dp).widthIn(min = 88.dp),
                     ) {
                         Text(

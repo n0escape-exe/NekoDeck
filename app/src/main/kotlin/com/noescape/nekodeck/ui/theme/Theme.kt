@@ -17,13 +17,16 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -52,8 +56,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import com.noescape.nekodeck.LocalAnimationsDisabled
 import com.noescape.nekodeck.constants.AppFontPreference
-import com.noescape.nekodeck.ui.component.NekoDeckContinuousShape
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -66,14 +70,14 @@ val NekoDeckDarkBrown = Color(0xFF3B2A20)
 val NekoDeckMutedTeal = Color(0xFF4E9A96)
 val NekoDeckContrastTeal = Color(0xFF275E5B)
 
-val DefaultThemeColor = NekoDeckDeepPink
 val NekoDeckDefaultSeedPalette =
     ThemeSeedPalette(
-        primary = NekoDeckSoftPink,
-        secondary = NekoDeckTapeBrown,
-        tertiary = NekoDeckMutedTeal,
-        neutral = NekoDeckDarkBrown,
+        primary = Color(0xFF7154BF),
+        secondary = Color(0xFF566582),
+        tertiary = Color(0xFF297375),
+        neutral = Color(0xFF161B29),
     )
+val DefaultThemeColor = NekoDeckDefaultSeedPalette.primary
 val LocalArchiveTuneFontPreference = staticCompositionLocalOf { AppFontPreference.DEFAULT }
 val LocalArchiveTuneFontFamily = staticCompositionLocalOf { AppFontFamily }
 
@@ -107,8 +111,7 @@ fun ArchiveTuneTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val useSystemDynamicColor =
-        (dynamicColor && seedPalette == null && themeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+    val useSystemDynamicColor = dynamicColor && seedPalette == null && themeColor == DefaultThemeColor
 
     val customFontFamily =
         produceState<FontFamily?>(
@@ -142,48 +145,37 @@ fun ArchiveTuneTheme(
         }
     val motionScheme =
         remember(disableAnimations) {
-            if (disableAnimations) DisabledMotionScheme else MotionScheme.expressive()
-        }
-    val paletteStyle =
-        remember(themeColor, seedPalette) {
-            paletteStyleFor(seedPalette?.primary ?: themeColor)
-        }
-
-    val appColorScheme =
-        remember(seedPalette, themeColor, darkTheme) {
-            when {
-                seedPalette == NekoDeckDefaultSeedPalette -> nekodeckDefaultColorScheme(isDark = darkTheme)
-                seedPalette != null -> {
-                    exactPaletteColorScheme(
-                        palette = seedPalette,
-                        isDark = darkTheme,
-                    )
-                }
-                themeColor == DefaultThemeColor -> nekodeckDefaultColorScheme(isDark = darkTheme)
-                else -> {
-                    materialKolorDynamicColorScheme(
-                        keyColor = themeColor,
-                        isDark = darkTheme,
-                        style = paletteStyle,
-                    )
-                }
-            }
+            if (disableAnimations) DisabledMotionScheme else MotionScheme.standard()
         }
 
     val baseColorScheme =
-        if (useSystemDynamicColor) {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        if (useSystemDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val configuration = LocalConfiguration.current
+            remember(context, configuration, darkTheme) {
+                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            }
         } else {
-            appColorScheme
+            remember(seedPalette, themeColor, darkTheme) {
+                when {
+                    seedPalette == NekoDeckDefaultSeedPalette || (seedPalette == null && themeColor == DefaultThemeColor) ->
+                        if (darkTheme) StudioDarkColorScheme else StudioLightColorScheme
+                    seedPalette != null ->
+                        mergedSeedColorScheme(
+                            isDark = darkTheme,
+                            primarySeed = seedPalette.primary,
+                            secondarySeed = seedPalette.secondary,
+                            tertiarySeed = seedPalette.tertiary,
+                            neutralSeed = seedPalette.neutral,
+                        )
+                    else -> mergedSeedColorScheme(isDark = darkTheme, primarySeed = themeColor)
+                }
+            }
         }
 
+    val usePureBlack = darkTheme && pureBlack
     val colorScheme =
-        remember(baseColorScheme, pureBlack, darkTheme) {
-            when {
-                darkTheme && pureBlack -> baseColorScheme.nekodeckTapeDarkSurfaces().pureBlack(true)
-                darkTheme -> baseColorScheme.nekodeckTapeDarkSurfaces()
-                else -> baseColorScheme.nekodeckCreamSurfaces()
-            }
+        remember(baseColorScheme, usePureBlack) {
+            baseColorScheme.pureBlack(usePureBlack)
         }
 
     val animatedColorScheme =
@@ -196,18 +188,8 @@ fun ArchiveTuneTheme(
             )
         }
 
-    val expressiveShapes =
-        remember {
-            Shapes(
-                extraSmall = NekoDeckContinuousShape(10.dp),
-                small = NekoDeckContinuousShape(16.dp),
-                medium = NekoDeckContinuousShape(22.dp),
-                large = NekoDeckContinuousShape(28.dp),
-                extraLarge = NekoDeckContinuousShape(36.dp),
-            )
-        }
-
     CompositionLocalProvider(
+        LocalAnimationsDisabled provides disableAnimations,
         LocalArchiveTuneFontPreference provides fontPreference,
         LocalArchiveTuneFontFamily provides resolvedFontFamily,
     ) {
@@ -215,11 +197,20 @@ fun ArchiveTuneTheme(
             colorScheme = animatedColorScheme,
             motionScheme = motionScheme,
             typography = typography,
-            shapes = expressiveShapes,
+            shapes = StudioShapes,
             content = content,
         )
     }
 }
+
+private val StudioShapes =
+    Shapes(
+        extraSmall = RoundedCornerShape(6.dp),
+        small = RoundedCornerShape(8.dp),
+        medium = RoundedCornerShape(12.dp),
+        large = RoundedCornerShape(16.dp),
+        extraLarge = RoundedCornerShape(20.dp),
+    )
 
 internal object SonoraSpacing {
     val ExtraSmall = 4.dp
@@ -300,6 +291,18 @@ private fun lerpColorScheme(
         surfaceContainerLowest = lerp(start.surfaceContainerLowest, stop.surfaceContainerLowest, fraction),
         surfaceContainerHigh = lerp(start.surfaceContainerHigh, stop.surfaceContainerHigh, fraction),
         surfaceContainerHighest = lerp(start.surfaceContainerHighest, stop.surfaceContainerHighest, fraction),
+        primaryFixed = lerp(start.primaryFixed, stop.primaryFixed, fraction),
+        primaryFixedDim = lerp(start.primaryFixedDim, stop.primaryFixedDim, fraction),
+        onPrimaryFixed = lerp(start.onPrimaryFixed, stop.onPrimaryFixed, fraction),
+        onPrimaryFixedVariant = lerp(start.onPrimaryFixedVariant, stop.onPrimaryFixedVariant, fraction),
+        secondaryFixed = lerp(start.secondaryFixed, stop.secondaryFixed, fraction),
+        secondaryFixedDim = lerp(start.secondaryFixedDim, stop.secondaryFixedDim, fraction),
+        onSecondaryFixed = lerp(start.onSecondaryFixed, stop.onSecondaryFixed, fraction),
+        onSecondaryFixedVariant = lerp(start.onSecondaryFixedVariant, stop.onSecondaryFixedVariant, fraction),
+        tertiaryFixed = lerp(start.tertiaryFixed, stop.tertiaryFixed, fraction),
+        tertiaryFixedDim = lerp(start.tertiaryFixedDim, stop.tertiaryFixedDim, fraction),
+        onTertiaryFixed = lerp(start.onTertiaryFixed, stop.onTertiaryFixed, fraction),
+        onTertiaryFixedVariant = lerp(start.onTertiaryFixedVariant, stop.onTertiaryFixedVariant, fraction),
     )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -317,84 +320,60 @@ private object DisabledMotionScheme : MotionScheme {
     override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = snap()
 }
 
-private fun exactPaletteColorScheme(
-    palette: ThemeSeedPalette,
-    isDark: Boolean,
-): ColorScheme =
-    mergedSeedColorScheme(
-        primarySeed = palette.primary,
-        secondarySeed = palette.secondary,
-        tertiarySeed = palette.tertiary,
-        neutralSeed = palette.neutral,
-        isDark = isDark,
-    )
-
-private fun materialKolorDynamicColorScheme(
-    keyColor: Color,
-    isDark: Boolean,
-    contrastLevel: Double = 0.0,
-    style: PaletteStyle,
-): ColorScheme =
-    mergedSeedColorScheme(
-        primarySeed = keyColor,
-        secondarySeed = keyColor,
-        tertiarySeed = keyColor,
-        neutralSeed = keyColor,
-        isDark = isDark,
-        contrastLevel = contrastLevel,
-        style = style,
-    )
-
 private fun mergedSeedColorScheme(
-    primarySeed: Color,
-    secondarySeed: Color,
-    tertiarySeed: Color,
-    neutralSeed: Color,
     isDark: Boolean,
-    contrastLevel: Double = 0.0,
-    style: PaletteStyle = paletteStyleFor(primarySeed),
+    primarySeed: Color,
+    secondarySeed: Color = primarySeed,
+    tertiarySeed: Color = primarySeed,
+    neutralSeed: Color = primarySeed,
 ): ColorScheme {
-    val primaryScheme = materialKolorScheme(primarySeed, isDark, contrastLevel, style)
-    val secondaryScheme = materialKolorScheme(secondarySeed, isDark, contrastLevel, paletteStyleFor(secondarySeed))
-    val tertiaryScheme = materialKolorScheme(tertiarySeed, isDark, contrastLevel, paletteStyleFor(tertiarySeed))
-    val neutralScheme = materialKolorScheme(neutralSeed, isDark, contrastLevel, paletteStyleFor(neutralSeed))
+    val primaryScheme = materialKolorScheme(primarySeed, isDark)
+    val secondaryScheme =
+        if (secondarySeed == primarySeed) primaryScheme else materialKolorScheme(secondarySeed, isDark)
+    val tertiaryScheme =
+        when (tertiarySeed) {
+            primarySeed -> primaryScheme
+            secondarySeed -> secondaryScheme
+            else -> materialKolorScheme(tertiarySeed, isDark)
+        }
+    val neutralScheme =
+        when (neutralSeed) {
+            primarySeed -> primaryScheme
+            secondarySeed -> secondaryScheme
+            tertiarySeed -> tertiaryScheme
+            else -> materialKolorScheme(neutralSeed, isDark)
+        }
 
-    return ColorScheme(
+    return neutralScheme.copy(
         primary = primaryScheme.primary,
         onPrimary = primaryScheme.onPrimary,
         primaryContainer = primaryScheme.primaryContainer,
         onPrimaryContainer = primaryScheme.onPrimaryContainer,
         inversePrimary = primaryScheme.inversePrimary,
+        primaryFixed = primaryScheme.primaryFixed,
+        primaryFixedDim = primaryScheme.primaryFixedDim,
+        onPrimaryFixed = primaryScheme.onPrimaryFixed,
+        onPrimaryFixedVariant = primaryScheme.onPrimaryFixedVariant,
         secondary = secondaryScheme.primary,
         onSecondary = secondaryScheme.onPrimary,
         secondaryContainer = secondaryScheme.primaryContainer,
         onSecondaryContainer = secondaryScheme.onPrimaryContainer,
+        secondaryFixed = secondaryScheme.primaryFixed,
+        secondaryFixedDim = secondaryScheme.primaryFixedDim,
+        onSecondaryFixed = secondaryScheme.onPrimaryFixed,
+        onSecondaryFixedVariant = secondaryScheme.onPrimaryFixedVariant,
         tertiary = tertiaryScheme.primary,
         onTertiary = tertiaryScheme.onPrimary,
         tertiaryContainer = tertiaryScheme.primaryContainer,
         onTertiaryContainer = tertiaryScheme.onPrimaryContainer,
-        background = neutralScheme.background,
-        onBackground = neutralScheme.onBackground,
-        surface = neutralScheme.surface,
-        onSurface = neutralScheme.onSurface,
-        surfaceVariant = neutralScheme.surfaceVariant,
-        onSurfaceVariant = neutralScheme.onSurfaceVariant,
-        inverseSurface = neutralScheme.inverseSurface,
-        inverseOnSurface = neutralScheme.inverseOnSurface,
-        surfaceBright = neutralScheme.surfaceBright,
-        surfaceDim = neutralScheme.surfaceDim,
-        surfaceContainer = neutralScheme.surfaceContainer,
-        surfaceContainerLow = neutralScheme.surfaceContainerLow,
-        surfaceContainerLowest = neutralScheme.surfaceContainerLowest,
-        surfaceContainerHigh = neutralScheme.surfaceContainerHigh,
-        surfaceContainerHighest = neutralScheme.surfaceContainerHighest,
-        outline = neutralScheme.outline,
-        outlineVariant = neutralScheme.outlineVariant,
+        tertiaryFixed = tertiaryScheme.primaryFixed,
+        tertiaryFixedDim = tertiaryScheme.primaryFixedDim,
+        onTertiaryFixed = tertiaryScheme.onPrimaryFixed,
+        onTertiaryFixedVariant = tertiaryScheme.onPrimaryFixedVariant,
         error = primaryScheme.error,
         onError = primaryScheme.onError,
         errorContainer = primaryScheme.errorContainer,
         onErrorContainer = primaryScheme.onErrorContainer,
-        scrim = neutralScheme.scrim,
         surfaceTint = primaryScheme.surfaceTint,
     )
 }
@@ -402,23 +381,15 @@ private fun mergedSeedColorScheme(
 private fun materialKolorScheme(
     seedColor: Color,
     isDark: Boolean,
-    contrastLevel: Double,
-    style: PaletteStyle,
-): ColorScheme =
-    dynamicColorScheme(
-        seedColor = seedColor,
-        isDark = isDark,
-        contrastLevel = contrastLevel,
-        style = style,
-    )
-
-private fun paletteStyleFor(seedColor: Color): PaletteStyle {
+): ColorScheme {
     val chroma = seedColor.toHct().chroma
-    return when {
-        chroma < 4.0 -> PaletteStyle.Monochrome
-        chroma < 12.0 -> PaletteStyle.Neutral
-        else -> PaletteStyle.TonalSpot
-    }
+    val style =
+        when {
+            chroma < 4.0 -> PaletteStyle.Monochrome
+            chroma < 12.0 -> PaletteStyle.Neutral
+            else -> PaletteStyle.TonalSpot
+        }
+    return dynamicColorScheme(seedColor = seedColor, isDark = isDark, contrastLevel = 0.0, style = style)
 }
 
 private fun Int.toComposeColor(): Color = Color(this.toLong() and 0xFFFFFFFFL)
@@ -510,134 +481,99 @@ fun extractWallpaperThemeColor(context: Context): Color? {
 fun ColorScheme.pureBlack(apply: Boolean) =
     if (apply) {
         copy(
-            surface = Color.Black,
             background = Color.Black,
+            surface = Color.Black,
+            surfaceDim = Color.Black,
+            surfaceContainerLowest = Color.Black,
         )
     } else {
         this
     }
 
-private fun nekodeckDefaultColorScheme(isDark: Boolean): ColorScheme =
-    if (isDark) {
-        ColorScheme(
-            primary = NekoDeckSoftPink,
-            onPrimary = NekoDeckDarkBrown,
-            primaryContainer = Color(0xFF6E3342),
-            onPrimaryContainer = NekoDeckCream,
-            inversePrimary = NekoDeckContrastPink,
-            secondary = Color(0xFFD7A986),
-            onSecondary = NekoDeckDarkBrown,
-            secondaryContainer = Color(0xFF593C28),
-            onSecondaryContainer = NekoDeckCream,
-            tertiary = Color(0xFF7DC4BF),
-            onTertiary = Color(0xFF183331),
-            tertiaryContainer = Color(0xFF295451),
-            onTertiaryContainer = Color(0xFFE0F5F3),
-            background = Color(0xFF1E1510),
-            onBackground = NekoDeckCream,
-            surface = Color(0xFF261B15),
-            onSurface = NekoDeckCream,
-            surfaceVariant = Color(0xFF3A2A20),
-            onSurfaceVariant = Color(0xFFD7C0A8),
-            surfaceTint = NekoDeckSoftPink,
-            inverseSurface = NekoDeckCream,
-            inverseOnSurface = NekoDeckDarkBrown,
-            error = Color(0xFFFFB4AB),
-            onError = Color(0xFF690005),
-            errorContainer = Color(0xFF93000A),
-            onErrorContainer = Color(0xFFFFDAD6),
-            outline = Color(0xFF9C7D66),
-            outlineVariant = Color(0xFF4D382B),
-            scrim = Color.Black,
-            surfaceBright = Color(0xFF433126),
-            surfaceDim = Color(0xFF17100C),
-            surfaceContainer = Color(0xFF31241C),
-            surfaceContainerHigh = Color(0xFF3A2A20),
-            surfaceContainerHighest = Color(0xFF433126),
-            surfaceContainerLow = Color(0xFF2B2019),
-            surfaceContainerLowest = Color(0xFF17100C),
-        )
-    } else {
-        ColorScheme(
-            primary = NekoDeckContrastPink,
-            onPrimary = NekoDeckCream,
-            primaryContainer = Color(0xFFFADCE2),
-            onPrimaryContainer = NekoDeckDarkBrown,
-            inversePrimary = NekoDeckSoftPink,
-            secondary = NekoDeckTapeBrown,
-            onSecondary = NekoDeckCream,
-            secondaryContainer = Color(0xFFEAD4BD),
-            onSecondaryContainer = NekoDeckDarkBrown,
-            tertiary = NekoDeckContrastTeal,
-            onTertiary = NekoDeckCream,
-            tertiaryContainer = Color(0xFFCBE3E1),
-            onTertiaryContainer = Color(0xFF1B3B39),
-            background = NekoDeckCream,
-            onBackground = NekoDeckDarkBrown,
-            surface = NekoDeckCream,
-            onSurface = NekoDeckDarkBrown,
-            surfaceVariant = Color(0xFFF0E1C6),
-            onSurfaceVariant = Color(0xFF5A4234),
-            surfaceTint = NekoDeckDeepPink,
-            inverseSurface = NekoDeckDarkBrown,
-            inverseOnSurface = NekoDeckCream,
-            error = Color(0xFFBA1A1A),
-            onError = Color.White,
-            errorContainer = Color(0xFFFFDAD6),
-            onErrorContainer = Color(0xFF410002),
-            outline = NekoDeckTapeBrown,
-            outlineVariant = Color(0xFFD6C0A4),
-            scrim = Color.Black,
-            surfaceBright = Color(0xFFFFFBF2),
-            surfaceDim = Color(0xFFEFE0C6),
-            surfaceContainer = Color(0xFFF5E9D1),
-            surfaceContainerHigh = Color(0xFFF0E1C6),
-            surfaceContainerHighest = Color(0xFFEBDAC0),
-            surfaceContainerLow = Color(0xFFFAF0DC),
-            surfaceContainerLowest = Color(0xFFFFFDF7),
-        )
-    }
+private val StudioDarkColorScheme =
+    darkColorScheme(
+        primary = Color(0xFFBFAAFF),
+        onPrimary = Color(0xFF25134F),
+        primaryContainer = Color(0xFF392765),
+        onPrimaryContainer = Color(0xFFECE4FF),
+        inversePrimary = Color(0xFF5D43A8),
+        secondary = Color(0xFFB7C5E4),
+        onSecondary = Color(0xFF22304A),
+        secondaryContainer = Color(0xFF343F59),
+        onSecondaryContainer = Color(0xFFDBE5FC),
+        tertiary = Color(0xFF8BD4D1),
+        onTertiary = Color(0xFF093837),
+        tertiaryContainer = Color(0xFF174E4D),
+        onTertiaryContainer = Color(0xFFBDF2EF),
+        background = Color(0xFF10131B),
+        onBackground = Color(0xFFE9EBF5),
+        surface = Color(0xFF10131B),
+        onSurface = Color(0xFFE9EBF5),
+        surfaceVariant = Color(0xFF292E3E),
+        onSurfaceVariant = Color(0xFFB9C0D3),
+        surfaceTint = Color(0xFFBFAAFF),
+        inverseSurface = Color(0xFFE9EBF5),
+        inverseOnSurface = Color(0xFF242A39),
+        outline = Color(0xFF858CA1),
+        outlineVariant = Color(0xFF383F50),
+        surfaceBright = Color(0xFF343948),
+        surfaceDim = Color(0xFF10131B),
+        surfaceContainerLowest = Color(0xFF0B0E15),
+        surfaceContainerLow = Color(0xFF161B26),
+        surfaceContainer = Color(0xFF1D2230),
+        surfaceContainerHigh = Color(0xFF242A39),
+        surfaceContainerHighest = Color(0xFF2D3344),
+    ).withStudioFixedColors()
 
-private fun ColorScheme.nekodeckTapeDarkSurfaces(): ColorScheme =
-    copy(
-        background = Color(0xFF1E1510),
-        onBackground = NekoDeckCream,
-        surface = Color(0xFF261B15),
-        onSurface = NekoDeckCream,
-        surfaceDim = Color(0xFF17100C),
-        surfaceBright = Color(0xFF433126),
-        surfaceVariant = Color(0xFF3A2A20),
-        onSurfaceVariant = Color(0xFFD7C0A8),
-        surfaceContainerLowest = Color(0xFF17100C),
-        surfaceContainerLow = Color(0xFF2B2019),
-        surfaceContainer = Color(0xFF31241C),
-        surfaceContainerHigh = Color(0xFF3A2A20),
-        surfaceContainerHighest = Color(0xFF433126),
-        outline = Color(0xFF9C7D66),
-        outlineVariant = Color(0xFF4D382B),
-        inverseSurface = NekoDeckCream,
-        inverseOnSurface = NekoDeckDarkBrown,
-    )
+private val StudioLightColorScheme =
+    lightColorScheme(
+        primary = Color(0xFF5D43A8),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFE9DEFF),
+        onPrimaryContainer = Color(0xFF25134F),
+        inversePrimary = Color(0xFFBFAAFF),
+        secondary = Color(0xFF4D5C80),
+        onSecondary = Color.White,
+        secondaryContainer = Color(0xFFDBE5FC),
+        onSecondaryContainer = Color(0xFF1B2946),
+        tertiary = Color(0xFF236464),
+        onTertiary = Color.White,
+        tertiaryContainer = Color(0xFFBDEBE8),
+        onTertiaryContainer = Color(0xFF0B3535),
+        background = Color(0xFFF7F8FD),
+        onBackground = Color(0xFF1A1F30),
+        surface = Color(0xFFF7F8FD),
+        onSurface = Color(0xFF1A1F30),
+        surfaceVariant = Color(0xFFE3E7F2),
+        onSurfaceVariant = Color(0xFF454D61),
+        surfaceTint = Color(0xFF5D43A8),
+        inverseSurface = Color(0xFF292E3D),
+        inverseOnSurface = Color(0xFFF1F2FA),
+        outline = Color(0xFF6C748A),
+        outlineVariant = Color(0xFFC9CFDF),
+        surfaceBright = Color(0xFFFCFCFF),
+        surfaceDim = Color(0xFFDADFEB),
+        surfaceContainerLowest = Color.White,
+        surfaceContainerLow = Color(0xFFF1F3FA),
+        surfaceContainer = Color(0xFFEBEEF7),
+        surfaceContainerHigh = Color(0xFFE5E8F2),
+        surfaceContainerHighest = Color(0xFFDEE3EF),
+    ).withStudioFixedColors()
 
-private fun ColorScheme.nekodeckCreamSurfaces(): ColorScheme =
+private fun ColorScheme.withStudioFixedColors(): ColorScheme =
     copy(
-        background = NekoDeckCream,
-        onBackground = NekoDeckDarkBrown,
-        surface = NekoDeckCream,
-        onSurface = NekoDeckDarkBrown,
-        surfaceDim = Color(0xFFEFE0C6),
-        surfaceBright = Color(0xFFFFFBF2),
-        surfaceVariant = Color(0xFFF0E1C6),
-        onSurfaceVariant = Color(0xFF5A4234),
-        surfaceContainerLowest = Color(0xFFFFFDF7),
-        surfaceContainerLow = Color(0xFFFAF0DC),
-        surfaceContainer = Color(0xFFF5E9D1),
-        surfaceContainerHigh = Color(0xFFF0E1C6),
-        surfaceContainerHighest = Color(0xFFEBDAC0),
-        outline = NekoDeckTapeBrown,
-        outlineVariant = Color(0xFFD6C0A4),
-        inverseSurface = NekoDeckDarkBrown,
-        inverseOnSurface = NekoDeckCream,
+        primaryFixed = Color(0xFFE9DEFF),
+        primaryFixedDim = Color(0xFFBFAAFF),
+        onPrimaryFixed = Color(0xFF25134F),
+        onPrimaryFixedVariant = Color(0xFF392765),
+        secondaryFixed = Color(0xFFDBE5FC),
+        secondaryFixedDim = Color(0xFFB7C5E4),
+        onSecondaryFixed = Color(0xFF1B2946),
+        onSecondaryFixedVariant = Color(0xFF343F59),
+        tertiaryFixed = Color(0xFFBDEBE8),
+        tertiaryFixedDim = Color(0xFF8BD4D1),
+        onTertiaryFixed = Color(0xFF0B3535),
+        onTertiaryFixedVariant = Color(0xFF174E4D),
     )
 
 val ColorSaver =

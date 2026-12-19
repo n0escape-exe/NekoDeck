@@ -9,10 +9,10 @@ package com.noescape.nekodeck.ui.screens.library
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.clickable
@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -46,37 +47,35 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.noescape.nekodeck.LocalDatabase
 import com.noescape.nekodeck.LocalAnimationsDisabled
@@ -84,8 +83,6 @@ import com.noescape.nekodeck.R
 import com.noescape.nekodeck.constants.AppBarHeight
 import com.noescape.nekodeck.constants.ChipSortTypeKey
 import com.noescape.nekodeck.constants.DefaultLibraryFilterOrderPreference
-import com.noescape.nekodeck.ui.theme.LocalVisualEffects
-import com.noescape.nekodeck.ui.theme.VisualEffects
 import com.noescape.nekodeck.constants.LibraryChipOrderKey
 import com.noescape.nekodeck.constants.LibraryFilter
 import com.noescape.nekodeck.constants.PlaylistTagOrderKey
@@ -94,12 +91,12 @@ import com.noescape.nekodeck.constants.ShowTagsInLibraryKey
 import com.noescape.nekodeck.constants.toLibraryFilterOrder
 import com.noescape.nekodeck.constants.toPlaylistTagOrder
 import com.noescape.nekodeck.db.entities.TagEntity
-import com.noescape.nekodeck.ui.component.NekoDeckContinuousShape
+import com.noescape.nekodeck.extensions.toEnum
+import com.noescape.nekodeck.ui.component.LocalDockScrollState
 import com.noescape.nekodeck.ui.component.TagsManagementDialog
-import com.noescape.nekodeck.ui.component.nekodeckGlassRim
+import com.noescape.nekodeck.ui.theme.SonoraMotion
 import com.noescape.nekodeck.ui.utils.resetHeightOffset
-import com.noescape.nekodeck.utils.rememberEnumPreference
-import com.noescape.nekodeck.utils.rememberPreference
+import com.noescape.nekodeck.utils.dataStore
 
 internal val LibraryHeaderContentPadding = 64.dp
 internal val LibraryPullToRefreshIndicatorOffset = 0.dp
@@ -111,21 +108,30 @@ fun LibraryScreen(
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     val reducedMotion = LocalAnimationsDisabled.current
-    val defaultFilter by rememberEnumPreference(ChipSortTypeKey, LibraryFilter.LIBRARY)
+    val context = LocalContext.current
+    val preferences by context.dataStore.data.collectAsStateWithLifecycle(initialValue = null)
+    val prefs = preferences ?: return
+    val defaultFilter = prefs[ChipSortTypeKey].toEnum(LibraryFilter.LIBRARY)
+    val showTagsInLibrary = prefs[ShowTagsInLibraryKey] ?: true
+    val showSpotifyPlaylists = prefs[ShowSpotifyPlaylistsKey] ?: false
+    val libraryChipOrderPreference = prefs[LibraryChipOrderKey] ?: DefaultLibraryFilterOrderPreference
+    val playlistTagOrderPreference = prefs[PlaylistTagOrderKey].orEmpty()
     val database = LocalDatabase.current
     val (selectedTagIds, onSelectedTagIdsChange) = rememberPlaylistTagFilterState(database)
-    val allTags by database.allTags().collectAsState(initial = emptyList())
-    val (showTagsInLibrary) = rememberPreference(ShowTagsInLibraryKey, defaultValue = true)
-    val (showSpotifyPlaylists) = rememberPreference(ShowSpotifyPlaylistsKey, defaultValue = false)
-    val disableBlur = LocalVisualEffects.current == VisualEffects.Tonal
-    val (libraryChipOrderPreference) =
-        rememberPreference(
-            LibraryChipOrderKey,
-            defaultValue = DefaultLibraryFilterOrderPreference,
-        )
-    val (playlistTagOrderPreference) = rememberPreference(PlaylistTagOrderKey, defaultValue = "")
+    val allTags by remember(database) { database.allTags() }.collectAsStateWithLifecycle(initialValue = emptyList())
     var showTagsManagementDialog by rememberSaveable { mutableStateOf(false) }
     val activeSelectedTagIds = if (showTagsInLibrary) selectedTagIds else emptySet()
+    val playlistTagMatches =
+        if (activeSelectedTagIds.isEmpty()) {
+            null
+        } else {
+            key(activeSelectedTagIds) {
+                val matches = remember(database, activeSelectedTagIds) {
+                    database.playlistIdsByTags(activeSelectedTagIds.toList()).map { it.toSet() }
+                }
+                matches.collectAsStateWithLifecycle(initialValue = null).value
+            }
+        }
     val orderedTags =
         remember(allTags, playlistTagOrderPreference) {
             val tagsById = allTags.associateBy(TagEntity::id)
@@ -146,17 +152,73 @@ fun LibraryScreen(
         )
     }
 
+    var selectedFilter by rememberSaveable { mutableStateOf(defaultFilter) }
+    var lastDefaultFilter by rememberSaveable { mutableStateOf(defaultFilter) }
+    val fallbackPage = libraryFilters.indexOf(LibraryFilter.LIBRARY).coerceAtLeast(0)
     val pagerState =
         rememberPagerState(
-            initialPage = libraryFilters.indexOf(defaultFilter).takeIf { it >= 0 } ?: 0,
+            initialPage = libraryFilters.indexOf(selectedFilter).takeIf { it >= 0 } ?: fallbackPage,
         ) { libraryFilters.size }
+    val pageStates = rememberSaveableStateHolder()
+    val tabListState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val dockScrollState = LocalDockScrollState.current
+    val activePage = pagerState.currentPage.coerceIn(libraryFilters.indices)
+    val selectedPage = pagerState.targetPage.coerceIn(libraryFilters.indices)
+    val onTabSelected: (LibraryFilter) -> Unit = { filter ->
+        val page = libraryFilters.indexOf(filter)
+        if (page >= 0) {
+            coroutineScope.launch {
+                if (reducedMotion) {
+                    pagerState.scrollToPage(page)
+                } else {
+                    pagerState.animateScrollToPage(page, animationSpec = SonoraMotion.navigationSpring())
+                }
+            }
+        }
+    }
 
-    val currentFilter = libraryFilters.getOrElse(pagerState.currentPage) { LibraryFilter.LIBRARY }
+    LaunchedEffect(defaultFilter, libraryFilters) {
+        if (lastDefaultFilter != defaultFilter) {
+            lastDefaultFilter = defaultFilter
+            selectedFilter = defaultFilter
+        }
+        val page = libraryFilters.indexOf(selectedFilter).takeIf { it >= 0 } ?: fallbackPage
+        if (pagerState.currentPage != page) pagerState.scrollToPage(page)
+        snapshotFlow { pagerState.settledPage }.collect { settledPage ->
+            libraryFilters.getOrNull(settledPage)?.let { selectedFilter = it }
+        }
+    }
 
-    val density = LocalDensity.current
-    val configuration = LocalConfiguration.current
-    val tonalStart = MaterialTheme.colorScheme.primary
-    val tonalMiddle = MaterialTheme.colorScheme.tertiary
+    LaunchedEffect(activePage) { scrollBehavior.state.resetHeightOffset() }
+
+    LaunchedEffect(selectedPage, libraryFilters, reducedMotion) {
+        if (tabListState.layoutInfo.visibleItemsInfo.none { it.index == selectedPage }) {
+            if (reducedMotion) tabListState.scrollToItem(selectedPage) else tabListState.animateScrollToItem(selectedPage)
+        }
+        val layout = tabListState.layoutInfo
+        val tab = layout.visibleItemsInfo.firstOrNull { it.index == selectedPage } ?: return@LaunchedEffect
+        val delta = (tab.offset + tab.size / 2f) - (layout.viewportStartOffset + layout.viewportEndOffset) / 2f
+        if (reducedMotion) {
+            tabListState.scrollBy(delta)
+        } else if (delta != 0f) {
+            tabListState.animateScrollBy(delta, SonoraMotion.settleSpring())
+        }
+    }
+
+    val filterContent: (@Composable () -> Unit)? =
+        if (showTagsInLibrary) {
+            {
+                PlaylistTagFilterRow(
+                    tags = orderedTags,
+                    selectedTagIds = selectedTagIds,
+                    onSelectedTagIdsChange = onSelectedTagIdsChange,
+                    onManageTagsClick = { showTagsManagementDialog = true },
+                )
+            }
+        } else {
+            null
+        }
 
     Box(
         modifier =
@@ -166,43 +228,6 @@ fun LibraryScreen(
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .background(MaterialTheme.colorScheme.background),
     ) {
-        if (!disableBlur) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(460.dp)
-                        .align(Alignment.TopCenter)
-                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                        .drawWithCache {
-                            val leftAurora =
-                                Brush.radialGradient(
-                                    colors = listOf(tonalStart.copy(alpha = 0.22f), Color.Transparent),
-                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, 92.dp.toPx()),
-                                    radius = size.width * 0.85f,
-                                )
-                            val rightAurora =
-                                Brush.radialGradient(
-                                    colors = listOf(tonalMiddle.copy(alpha = 0.16f), Color.Transparent),
-                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.86f, 240.dp.toPx()),
-                                    radius = size.width * 0.78f,
-                                )
-                            val bottomFade =
-                                Brush.verticalGradient(
-                                    0f to Color.Black,
-                                    0.55f to Color.Black,
-                                    0.8f to Color.Black.copy(alpha = 0.42f),
-                                    1f to Color.Transparent,
-                                )
-                            onDrawBehind {
-                                drawRect(leftAurora)
-                                drawRect(rightAurora)
-                                drawRect(bottomFade, blendMode = BlendMode.DstIn)
-                            }
-                        },
-            )
-        }
-
         Column(
             modifier =
                 Modifier
@@ -222,192 +247,92 @@ fun LibraryScreen(
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .padding(top = AppBarHeight),
         ) {
-            val tabListState = rememberLazyListState()
-            val coroutineScope = rememberCoroutineScope()
-
-            LaunchedEffect(defaultFilter, libraryFilters) {
-                val selectedFilter = defaultFilter.takeIf { it in libraryFilters } ?: LibraryFilter.LIBRARY
-                val selectedPage = libraryFilters.indexOf(selectedFilter).takeIf { it >= 0 } ?: 0
-                if (pagerState.currentPage != selectedPage) {
-                    pagerState.scrollToPage(selectedPage)
-                }
-            }
-
-            // Sync Pager -> Preference & lazy list centering
-            LaunchedEffect(pagerState.currentPage, libraryFilters) {
-                scrollBehavior.state.resetHeightOffset()
-                val targetPage = pagerState.currentPage.coerceIn(0, libraryFilters.lastIndex)
-                val targetFilter = libraryFilters.getOrElse(targetPage) { LibraryFilter.LIBRARY }
-
-                // Centering the tab chip scroll alignment
-                val tabWidth =
-                    when (targetFilter) {
-                        LibraryFilter.LIBRARY -> 116.dp
-                        LibraryFilter.PLAYLISTS -> 132.dp
-                        LibraryFilter.PODCASTS -> 126.dp
-                        LibraryFilter.SPOTIFY -> 168.dp
-                        LibraryFilter.SONGS -> 102.dp
-                        LibraryFilter.ARTISTS -> 116.dp
-                        LibraryFilter.ALBUMS -> 110.dp
-                        else -> 116.dp
-                    }
-                val screenWidth = configuration.screenWidthDp.dp
-                val targetOffsetDp = (screenWidth - tabWidth) / 2
-                val targetOffsetPx = with(density) { targetOffsetDp.roundToPx() }
-
-                tabListState.animateScrollToItem(targetPage, scrollOffset = -targetOffsetPx)
-            }
-
-            Box(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-            ) {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxSize(),
-                ) { page ->
-                when (libraryFilters.getOrElse(page) { LibraryFilter.LIBRARY }) {
-                    LibraryFilter.LIBRARY -> {
-                        LibraryMixScreen(
-                            navController = navController,
-                            filterContent =
-                                if (showTagsInLibrary) {
-                                    {
-                                        PlaylistTagFilterRow(
-                                            tags = orderedTags,
-                                            selectedTagIds = selectedTagIds,
-                                            onSelectedTagIdsChange = onSelectedTagIdsChange,
-                                            onManageTagsClick = { showTagsManagementDialog = true },
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                            selectedTagIds = activeSelectedTagIds,
-                            onTabSelected = { targetFilter ->
-                                coroutineScope.launch {
-                                    val targetPage = libraryFilters.indexOf(targetFilter)
-                                    pagerState.animateScrollToPage(targetPage.takeIf { it >= 0 } ?: 0)
-                                }
-                            },
-                        )
-                    }
-
-                    LibraryFilter.PLAYLISTS -> {
-                        LibraryPlaylistsScreen(
-                            navController = navController,
-                            filterContent =
-                                if (showTagsInLibrary) {
-                                    {
-                                        PlaylistTagFilterRow(
-                                            tags = orderedTags,
-                                            selectedTagIds = selectedTagIds,
-                                            onSelectedTagIdsChange = onSelectedTagIdsChange,
-                                            onManageTagsClick = { showTagsManagementDialog = true },
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                            selectedTagIds = activeSelectedTagIds,
-                        )
-                    }
-
-                    LibraryFilter.SPOTIFY -> {
-                        LibrarySpotifyPlaylistsScreen(navController = navController)
-                    }
-
-                    LibraryFilter.PODCASTS -> {
-                        LibraryPodcastsScreen(navController = navController)
-                    }
-
-                    LibraryFilter.SONGS -> {
-                        LibrarySongsScreen(
-                            navController = navController,
-                            onDeselect = {
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(0)
-                                }
-                            },
-                        )
-                    }
-
-                    LibraryFilter.ARTISTS -> {
-                        LibraryArtistsScreen(
-                            navController = navController,
-                            onDeselect = {
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(0)
-                                }
-                            },
-                        )
-                    }
-
-                    LibraryFilter.ALBUMS -> {
-                        LibraryAlbumsScreen(
-                            navController = navController,
-                            onDeselect = {
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(0)
-                                }
-                            },
-                        )
-                    }
-                }
-                }
-
-                LazyRow(
-                    state = tabListState,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .selectableGroup()
-                            .padding(vertical = 8.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    items(
-                        items = libraryFilters,
-                        key = { filter -> filter.name },
-                        contentType = { "library_filter_chip" },
-                    ) { filter ->
-                        val page = libraryFilters.indexOf(filter)
-                        val label =
-                            when (filter) {
-                                LibraryFilter.LIBRARY -> stringResource(R.string.filter_library)
-                                LibraryFilter.PLAYLISTS -> stringResource(R.string.playlists)
-                                LibraryFilter.PODCASTS -> stringResource(R.string.podcast)
-                                LibraryFilter.SPOTIFY -> stringResource(R.string.spotify_playlists)
-                                LibraryFilter.SONGS -> stringResource(R.string.songs)
-                                LibraryFilter.ARTISTS -> stringResource(R.string.artists)
-                                LibraryFilter.ALBUMS -> stringResource(R.string.albums)
-                            }
-                        val iconRes =
-                            when (filter) {
-                                LibraryFilter.LIBRARY -> R.drawable.graphic_eq
-                                LibraryFilter.PLAYLISTS -> R.drawable.queue_music
-                                LibraryFilter.PODCASTS -> R.drawable.mic
-                                LibraryFilter.SPOTIFY -> R.drawable.spotify
-                                LibraryFilter.SONGS -> R.drawable.music_note
-                                LibraryFilter.ARTISTS -> R.drawable.person
-                                LibraryFilter.ALBUMS -> R.drawable.album
-                            }
-                        ExpressiveTabChip(
-                            label = label,
-                            iconRes = iconRes,
-                            selected = currentFilter == filter,
-                            onClick = {
-                                coroutineScope.launch {
-                                    if (reducedMotion) pagerState.scrollToPage(page) else pagerState.animateScrollToPage(page)
-                                }
-                            },
-                        )
+            LibraryCategoryBar(libraryFilters, libraryFilters[selectedPage], tabListState, onTabSelected)
+            HorizontalPager(
+                state = pagerState,
+                key = { libraryFilters[it].name },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) { page ->
+                val filter = libraryFilters[page]
+                pageStates.SaveableStateProvider(filter.name) {
+                    CompositionLocalProvider(LocalDockScrollState provides if (page == activePage) dockScrollState else null) {
+                        when (filter) {
+                            LibraryFilter.LIBRARY -> LibraryMixScreen(
+                                navController = navController,
+                                filterContent = filterContent,
+                                playlistTagMatches = playlistTagMatches,
+                                hasSelectedTags = activeSelectedTagIds.isNotEmpty(),
+                                onTabSelected = onTabSelected,
+                            )
+                            LibraryFilter.PLAYLISTS -> LibraryPlaylistsScreen(
+                                navController = navController,
+                                filterContent = filterContent,
+                                playlistTagMatches = playlistTagMatches,
+                                hasSelectedTags = activeSelectedTagIds.isNotEmpty(),
+                                onClearTags = { onSelectedTagIdsChange(emptySet()) },
+                            )
+                            LibraryFilter.SPOTIFY -> LibrarySpotifyPlaylistsScreen(navController = navController)
+                            LibraryFilter.PODCASTS -> LibraryPodcastsScreen(navController = navController)
+                            LibraryFilter.SONGS -> LibrarySongsScreen(navController)
+                            LibraryFilter.ARTISTS -> LibraryArtistsScreen(navController)
+                            LibraryFilter.ALBUMS -> LibraryAlbumsScreen(navController)
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LibraryCategoryBar(
+    libraryFilters: List<LibraryFilter>,
+    selectedFilter: LibraryFilter,
+    state: LazyListState,
+    onTabSelected: (LibraryFilter) -> Unit,
+) {
+    LazyRow(
+        state = state,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(LibraryHeaderContentPadding)
+                .selectableGroup(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(
+            items = libraryFilters,
+            key = { filter -> filter.name },
+            contentType = { "library_filter_chip" },
+        ) { filter ->
+            val label =
+                when (filter) {
+                    LibraryFilter.LIBRARY -> stringResource(R.string.filter_library)
+                    LibraryFilter.PLAYLISTS -> stringResource(R.string.playlists)
+                    LibraryFilter.PODCASTS -> stringResource(R.string.podcast)
+                    LibraryFilter.SPOTIFY -> stringResource(R.string.spotify_playlists)
+                    LibraryFilter.SONGS -> stringResource(R.string.songs)
+                    LibraryFilter.ARTISTS -> stringResource(R.string.artists)
+                    LibraryFilter.ALBUMS -> stringResource(R.string.albums)
+                }
+            val iconRes =
+                when (filter) {
+                    LibraryFilter.LIBRARY -> R.drawable.graphic_eq
+                    LibraryFilter.PLAYLISTS -> R.drawable.queue_music
+                    LibraryFilter.PODCASTS -> R.drawable.mic
+                    LibraryFilter.SPOTIFY -> R.drawable.spotify
+                    LibraryFilter.SONGS -> R.drawable.music_note
+                    LibraryFilter.ARTISTS -> R.drawable.person
+                    LibraryFilter.ALBUMS -> R.drawable.album
+                }
+            LibraryCategoryTab(
+                label = label,
+                iconRes = iconRes,
+                selected = selectedFilter == filter,
+                onClick = { onTabSelected(filter) },
+            )
         }
     }
 }
@@ -488,18 +413,12 @@ private fun PlaylistTagFilterChip(
         } else {
             accentColor
         }
+    val reducedMotion = LocalAnimationsDisabled.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue =
-            if (isPressed) {
-                0.92f
-            } else if (selected) {
-                1.05f
-            } else {
-                1.0f
-            },
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        targetValue = if (isPressed && !reducedMotion) 0.96f else 1f,
+        animationSpec = if (reducedMotion) snap() else SonoraMotion.buttonSpring(),
         label = "PlaylistTagFilterChipScale",
     )
     val containerColor by animateColorAsState(
@@ -509,7 +428,7 @@ private fun PlaylistTagFilterChip(
             } else {
                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
             },
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        animationSpec = if (reducedMotion) snap() else SonoraMotion.settleSpring(),
         label = "PlaylistTagFilterChipContainerColor",
     )
     val contentColor by animateColorAsState(
@@ -519,7 +438,7 @@ private fun PlaylistTagFilterChip(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        animationSpec = if (reducedMotion) snap() else SonoraMotion.settleSpring(),
         label = "PlaylistTagFilterChipContentColor",
     )
 
@@ -568,7 +487,7 @@ private fun PlaylistTagFilterChip(
 }
 
 @Composable
-fun ExpressiveTabChip(
+private fun LibraryCategoryTab(
     label: String,
     iconRes: Int,
     selected: Boolean,
@@ -576,19 +495,23 @@ fun ExpressiveTabChip(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val motion = MaterialTheme.motionScheme
     val reducedMotion = LocalAnimationsDisabled.current
     val scale = animateFloatAsState(
         targetValue = if (isPressed && !reducedMotion) 0.96f else 1f,
-        animationSpec = if (reducedMotion) snap() else motion.fastSpatialSpec(),
+        animationSpec = if (reducedMotion) snap() else SonoraMotion.buttonSpring(),
         label = "libraryFilterPress",
     )
     val colors = MaterialTheme.colorScheme
-    val shape =
-        remember(selected) {
-            NekoDeckContinuousShape(if (selected) 18.dp else 22.dp)
-        }
-    val contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) colors.primaryContainer else Color.Transparent,
+        animationSpec = if (reducedMotion) snap() else SonoraMotion.settleSpring(),
+        label = "libraryCategoryContainer",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        animationSpec = if (reducedMotion) snap() else SonoraMotion.settleSpring(),
+        label = "libraryCategoryContent",
+    )
 
     Row(
         modifier = Modifier
@@ -596,23 +519,16 @@ fun ExpressiveTabChip(
                 scaleX = scale.value
                 scaleY = scale.value
             }
-            .clip(shape)
-            .background(if (selected) colors.primaryContainer else colors.surfaceContainerLow)
-            .then(
-                if (selected) {
-                    Modifier.nekodeckGlassRim(shape = shape, width = 0.8.dp, intensity = 0.75f)
-                } else {
-                    Modifier
-                },
-            )
+            .clip(CircleShape)
+            .background(containerColor)
             .selectable(
                 selected = selected,
                 interactionSource = interactionSource,
-                indication = androidx.compose.foundation.LocalIndication.current,
+                indication = if (reducedMotion) null else androidx.compose.foundation.LocalIndication.current,
                 role = androidx.compose.ui.semantics.Role.Tab,
                 onClick = onClick,
             )
-            .heightIn(min = 48.dp)
+            .height(48.dp)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -625,7 +541,7 @@ fun ExpressiveTabChip(
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             color = contentColor,
         )
     }

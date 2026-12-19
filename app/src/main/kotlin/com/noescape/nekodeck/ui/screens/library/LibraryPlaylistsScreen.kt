@@ -7,9 +7,8 @@
 
 package com.noescape.nekodeck.ui.screens.library
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,6 +37,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -52,12 +52,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +69,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,6 +87,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.noescape.nekodeck.LocalAnimationsDisabled
 import com.noescape.nekodeck.LocalDatabase
 import com.noescape.nekodeck.LocalPlayerAwareWindowInsets
 import com.noescape.nekodeck.LocalPlayerConnection
@@ -104,9 +106,13 @@ import com.noescape.nekodeck.playback.queues.ListQueue
 import com.noescape.nekodeck.ui.component.CreatePlaylistDialog
 import com.noescape.nekodeck.ui.component.ItemThumbnail
 import com.noescape.nekodeck.ui.component.LocalMenuState
+import com.noescape.nekodeck.ui.component.ReportDockScrollTop
 import com.noescape.nekodeck.ui.menu.PlaylistMenu
 import com.noescape.nekodeck.ui.menu.YouTubePlaylistMenu
+import com.noescape.nekodeck.ui.theme.LocalVisualEffects
 import com.noescape.nekodeck.ui.theme.PlayerColorExtractor
+import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.VisualEffects
 import com.noescape.nekodeck.utils.rememberEnumPreference
 import com.noescape.nekodeck.utils.rememberPreference
 import com.noescape.nekodeck.viewmodels.LibraryPlaylistsViewModel
@@ -118,7 +124,9 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 fun LibraryPlaylistsScreen(
     navController: NavController,
     filterContent: (@Composable () -> Unit)?,
-    selectedTagIds: Set<String>,
+    playlistTagMatches: Set<String>?,
+    hasSelectedTags: Boolean,
+    onClearTags: () -> Unit,
     viewModel: LibraryPlaylistsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -135,26 +143,24 @@ fun LibraryPlaylistsScreen(
         )
     val (sortDescending, onSortDescendingChange) = rememberPreference(PlaylistSortDescendingKey, true)
     var locked by rememberPreference(PlaylistEditLockKey, defaultValue = true)
-    val playlists by viewModel.allPlaylists.collectAsStateWithLifecycle()
+    val playlistCollection by viewModel.allPlaylists.collectAsStateWithLifecycle()
+    val playlists = playlistCollection.orEmpty()
     val downloadedPlaylistIds by viewModel.downloadedPlaylistIds.collectAsStateWithLifecycle()
-    val filteredPlaylistIds by database
-        .playlistIdsByTags(
-            if (selectedTagIds.isEmpty()) emptyList() else selectedTagIds.toList(),
-        ).collectAsStateWithLifecycle(initialValue = emptyList())
+    val isLoading = playlistCollection == null || (hasSelectedTags && playlistTagMatches == null)
 
     var showHidden by rememberSaveable { mutableStateOf(false) }
 
     val visiblePlaylists =
-        remember(playlists, selectedTagIds, filteredPlaylistIds, showHidden) {
+        remember(playlists, hasSelectedTags, playlistTagMatches, showHidden) {
             playlists.filter { playlist ->
                 val name = playlist.playlist.name
                 val matchesName = !name.contains("episode", ignoreCase = true)
-                val matchesTags = selectedTagIds.isEmpty() || playlist.id in filteredPlaylistIds
+                val matchesTags = !hasSelectedTags || playlistTagMatches?.contains(playlist.id) == true
                 val matchesVisibility = showHidden || !playlist.playlist.isHidden
                 matchesName && matchesTags && matchesVisibility
             }
         }
-    val mutablePlaylists = remember { mutableStateListOf<Playlist>() }
+    val mutablePlaylists = remember { visiblePlaylists.toMutableStateList() }
 
     var isGridView by rememberSaveable { mutableStateOf(false) }
     var showCreatePlaylistDialog by rememberSaveable { mutableStateOf(false) }
@@ -162,6 +168,10 @@ fun LibraryPlaylistsScreen(
     val refreshLibrary = remember(viewModel) { { viewModel.sync() } }
     val onRefreshErrorShown = remember(viewModel) { { viewModel.onRefreshErrorShown() } }
     val lazyListState = rememberLazyListState()
+    val lazyGridState = rememberLazyGridState()
+    ReportDockScrollTop {
+        isLoading || if (isGridView) !lazyGridState.canScrollBackward else !lazyListState.canScrollBackward
+    }
     var pendingPlaylistOrderUpdate by remember { mutableStateOf(false) }
     val reorderableState =
         rememberReorderableLazyListState(
@@ -212,13 +222,12 @@ fun LibraryPlaylistsScreen(
         modifier = Modifier.fillMaxSize(),
         indicatorOffset = LibraryPullToRefreshIndicatorOffset,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(top = LibraryHeaderContentPadding),
-        ) {
-            // Control row (Sort dropdown, grid/list layout toggle, + add button)
+        Column(modifier = Modifier.fillMaxSize()) {
+            LibraryCollectionHeading(
+                titleRes = R.string.playlists,
+                count = if (isLoading) null else pluralStringResource(R.plurals.n_playlist, visiblePlaylists.size, visiblePlaylists.size),
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
             Row(
                 modifier =
                     Modifier
@@ -255,7 +264,7 @@ fun LibraryPlaylistsScreen(
                 val showSortDirection = sortType != PlaylistSortType.CUSTOM
                 val sortDirectionRotation by animateFloatAsState(
                     targetValue = if (sortDescending) 0f else 180f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                    animationSpec = if (LocalAnimationsDisabled.current) snap() else SonoraMotion.navigationSpring(),
                     label = "PlaylistSortDirectionRotation",
                 )
 
@@ -456,25 +465,24 @@ fun LibraryPlaylistsScreen(
 
             val createPlaylist = remember { { showCreatePlaylistDialog = true } }
 
-            // Main Content
-            if (isGridView) {
+            if (isLoading) {
+                LibraryCollectionLoading(R.drawable.queue_music, Modifier.padding(horizontal = 24.dp))
+            } else if (isGridView) {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Adaptive(144.dp),
+                    state = lazyGridState,
                     contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = playerAwareBottomPadding),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     if (visiblePlaylists.isEmpty()) {
-                        item(
-                            span = { GridItemSpan(2) },
-                            key = "playlists_empty",
-                            contentType = "library_empty_state",
-                        ) {
-                            LibraryEmptyState(
-                                iconRes = R.drawable.ic_neko_mascot,
-                                actionLabelRes = R.string.create_playlist,
-                                onAction = createPlaylist,
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "playlists_empty", contentType = "library_collection_state") {
+                            LibraryCollectionEmpty(
+                                iconRes = R.drawable.queue_music,
+                                titleRes = if (hasSelectedTags) R.string.no_results_found else R.string.no_playlists_yet,
+                                actionLabelRes = if (hasSelectedTags) R.string.filter_all else R.string.create_playlist,
+                                onAction = if (hasSelectedTags) onClearTags else createPlaylist,
                             )
                         }
                     }
@@ -511,7 +519,12 @@ fun LibraryPlaylistsScreen(
                     }
                 }
             } else {
-                val listPlaylists = if (sortType == PlaylistSortType.CUSTOM) mutablePlaylists else visiblePlaylists
+                val listPlaylists =
+                    if (sortType == PlaylistSortType.CUSTOM && mutablePlaylists.isNotEmpty() && visiblePlaylists.isNotEmpty()) {
+                        mutablePlaylists
+                    } else {
+                        visiblePlaylists
+                    }
                 val showDragHandles = sortType == PlaylistSortType.CUSTOM && !locked
                 LazyColumn(
                     state = lazyListState,
@@ -519,12 +532,13 @@ fun LibraryPlaylistsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    if (listPlaylists.isEmpty()) {
-                        item(key = "playlists_empty", contentType = "library_empty_state") {
-                            LibraryEmptyState(
-                                iconRes = R.drawable.ic_neko_mascot,
-                                actionLabelRes = R.string.create_playlist,
-                                onAction = createPlaylist,
+                    if (visiblePlaylists.isEmpty()) {
+                        item(key = "playlists_empty", contentType = "library_collection_state") {
+                            LibraryCollectionEmpty(
+                                iconRes = R.drawable.queue_music,
+                                titleRes = if (hasSelectedTags) R.string.no_results_found else R.string.no_playlists_yet,
+                                actionLabelRes = if (hasSelectedTags) R.string.filter_all else R.string.create_playlist,
+                                onAction = if (hasSelectedTags) onClearTags else createPlaylist,
                             )
                         }
                     }
@@ -537,10 +551,6 @@ fun LibraryPlaylistsScreen(
                         ReorderableItem(
                             state = reorderableState,
                             key = playlist.id,
-                            modifier =
-                                Modifier.graphicsLayer {
-                                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
-                                },
                         ) {
                             PlaylistListCard(
                                 playlist = playlist,
@@ -565,10 +575,7 @@ fun LibraryPlaylistsScreen(
                                     }
                                 },
                                 showDragHandle = showDragHandles,
-                                dragHandleModifier =
-                                    Modifier
-                                        .draggableHandle()
-                                        .graphicsLayer { alpha = 0.99f },
+                                dragHandleModifier = Modifier.draggableHandle(),
                             )
                         }
                     }
@@ -708,6 +715,7 @@ fun rememberArtworkCardColor(
     thumbnailUrl: String?,
     fallbackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
 ): Color {
+    if (thumbnailUrl == null || LocalVisualEffects.current == VisualEffects.Tonal) return fallbackColor
     val gradientColors =
         rememberArtworkGradient(
             thumbnailUrl = thumbnailUrl,
@@ -827,17 +835,12 @@ fun PlaylistGridCard(
     onPlay: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val cardBgColor =
-        rememberArtworkCardColor(
-            thumbnailUrl = playlist.thumbnails.getOrNull(0),
-            fallbackColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        )
-
+    val reducedMotion = LocalAnimationsDisabled.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1.0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        targetValue = if (isPressed && !reducedMotion) 0.97f else 1f,
+        animationSpec = if (reducedMotion) snap() else SonoraMotion.buttonSpring(),
         label = "PlaylistGridCardScale",
     )
 
@@ -851,8 +854,8 @@ fun PlaylistGridCard(
                     scaleX = scale
                     scaleY = scale
                     alpha = hiddenAlpha
-                }.clip(RoundedCornerShape(32.dp))
-                .background(cardBgColor)
+                }.clip(MaterialTheme.shapes.extraLarge)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -864,15 +867,15 @@ fun PlaylistGridCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .clip(RoundedCornerShape(26.dp)),
+                    .aspectRatio(1f),
         ) {
             ItemThumbnail(
                 thumbnailUrl = playlist.thumbnails.getOrNull(0),
                 isActive = false,
                 isPlaying = false,
-                shape = RoundedCornerShape(26.dp),
+                shape = MaterialTheme.shapes.large,
                 contentScale = ContentScale.Crop,
+                placeholderIconRes = R.drawable.queue_music,
                 modifier = Modifier.fillMaxSize(),
             )
             if (isDownloaded) {
@@ -900,7 +903,7 @@ fun PlaylistGridCard(
                     Modifier
                         .align(Alignment.BottomEnd)
                         .padding(8.dp)
-                        .size(32.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary)
                         .clickable(onClick = onPlay),
@@ -932,15 +935,15 @@ fun PlaylistGridCard(
 
         Text(
             text = playlist.playlist.name,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = "${playlist.songCount} ${stringResource(R.string.tracks_label)}",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

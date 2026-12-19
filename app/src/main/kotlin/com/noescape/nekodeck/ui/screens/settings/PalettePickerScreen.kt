@@ -113,6 +113,7 @@ import com.noescape.nekodeck.ui.svg.DynamicSVGImage
 import com.noescape.nekodeck.ui.svg.PALETTE
 import com.noescape.nekodeck.ui.svg.SVGString
 import com.noescape.nekodeck.ui.theme.ColorSaver
+import com.noescape.nekodeck.ui.theme.NekoDeckDefaultSeedPalette
 import com.noescape.nekodeck.ui.theme.ThemeSeedPalette
 import com.noescape.nekodeck.ui.theme.ThemeSeedPaletteCodec
 import com.noescape.nekodeck.ui.theme.palette.TonalPalettes
@@ -141,10 +142,10 @@ object ThemePalettes {
         ThemePalette(
             id = "default",
             nameResId = R.string.palette_default,
-            primary = Color(0xFFF4B6C2),
-            secondary = Color(0xFF7A5236),
-            tertiary = Color(0xFF4E9A96),
-            neutral = Color(0xFF3B2A20),
+            primary = NekoDeckDefaultSeedPalette.primary,
+            secondary = NekoDeckDefaultSeedPalette.secondary,
+            tertiary = NekoDeckDefaultSeedPalette.tertiary,
+            neutral = NekoDeckDefaultSeedPalette.neutral,
         )
 
     val OceanBlue =

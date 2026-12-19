@@ -8,6 +8,7 @@
 package com.noescape.nekodeck.ui.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,13 +18,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -34,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.palette.graphics.Palette
 import coil3.imageLoader
@@ -48,16 +48,12 @@ import kotlinx.coroutines.withContext
 import com.noescape.nekodeck.LocalPlayerConnection
 import com.noescape.nekodeck.constants.MiniPlayerBackgroundStyle
 import com.noescape.nekodeck.constants.MiniPlayerBackgroundStyleKey
-import com.noescape.nekodeck.constants.FloatingBarJunctionCornerRadius
-import com.noescape.nekodeck.constants.FloatingBarOuterCornerRadius
-import com.noescape.nekodeck.constants.FloatingBarStandaloneCornerRadius
 import com.noescape.nekodeck.constants.MiniPlayerHeight
 import com.noescape.nekodeck.constants.NavigationBarMaxWidth
 import com.noescape.nekodeck.constants.NavigationBarMode
 import com.noescape.nekodeck.constants.SwipeSensitivityKey
 import com.noescape.nekodeck.ui.component.FloatingBarBlurBackground
 import com.noescape.nekodeck.ui.component.FloatingBarGlassBackground
-import com.noescape.nekodeck.ui.component.floatingDockRimAndGlow
 import com.noescape.nekodeck.ui.theme.PlayerColorExtractor
 import com.noescape.nekodeck.utils.rememberEnumPreference
 import com.noescape.nekodeck.utils.rememberPreference
@@ -81,7 +77,6 @@ fun MiniPlayer(
         hazeState = hazeState,
         modifier = modifier,
         pureBlack = pureBlack,
-        navigationProximityProvider = navigationProximityProvider,
         navigationBarMode = navigationBarMode,
     )
 }
@@ -93,7 +88,6 @@ private fun NewMiniPlayer(
     hazeState: HazeState,
     modifier: Modifier = Modifier,
     pureBlack: Boolean,
-    navigationProximityProvider: () -> Float,
     navigationBarMode: NavigationBarMode,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -104,7 +98,7 @@ private fun NewMiniPlayer(
     val swipeThumbnail by rememberPreference(com.noescape.nekodeck.constants.SwipeThumbnailKey, true)
     val miniPlayerBackgroundStyle by rememberEnumPreference(
         key = MiniPlayerBackgroundStyleKey,
-        defaultValue = MiniPlayerBackgroundStyle.GLASS,
+        defaultValue = MiniPlayerBackgroundStyle.THEME,
     )
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
     var gradientColors by remember {
@@ -199,14 +193,13 @@ private fun NewMiniPlayer(
         rememberMiniPlayerContentColors(
             useArtworkBackground = shouldUseArtworkBackground && backgroundPalette != null,
         )
-    val miniPlayerShape = MaterialTheme.shapes.large
-    val constrainToNavigationWidth by remember {
-        derivedStateOf { navigationProximityProvider() > 0f }
-    }
+    val miniPlayerShape =
+        if (navigationBarMode == NavigationBarMode.APPLE_MUSIC) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large
+    val outline = MaterialTheme.colorScheme.outlineVariant
 
     SwipeableMiniPlayerBox(
         modifier = modifier,
-        contentMaxWidth = if (constrainToNavigationWidth) NavigationBarMaxWidth else null,
+        contentMaxWidth = if (navigationBarMode == NavigationBarMode.STANDALONE) null else NavigationBarMaxWidth,
         swipeSensitivity = swipeSensitivity,
         swipeThumbnail = swipeThumbnail,
         playerConnection = playerConnection,
@@ -221,10 +214,13 @@ private fun NewMiniPlayer(
                     .fillMaxWidth()
                     .height(MiniPlayerHeight)
                     .offset { IntOffset(offsetX.roundToInt(), 0) }
-                    .floatingDockRimAndGlow(
-                        shape = miniPlayerShape,
-                        accentColor = backgroundPalette?.first ?: MaterialTheme.colorScheme.primary,
-                        raised = pureBlack,
+                    .clip(miniPlayerShape)
+                    .then(
+                        if (effectiveBackgroundStyle == MiniPlayerBackgroundStyle.THEME) {
+                            Modifier.border(1.dp, outline, miniPlayerShape)
+                        } else {
+                            Modifier
+                        },
                     ),
         ) {
             MiniPlayerBackground(
@@ -253,10 +249,9 @@ private fun rememberMiniPlayerContentColors(useArtworkBackground: Boolean): Mini
         useArtworkBackground,
         colorScheme.primary,
         colorScheme.onPrimary,
-        colorScheme.outline,
+        colorScheme.outlineVariant,
         colorScheme.onSurface,
         colorScheme.onSurfaceVariant,
-        colorScheme.surface,
         colorScheme.surfaceContainerHighest,
         colorScheme.surfaceVariant,
         colorScheme.primaryContainer,
@@ -283,9 +278,9 @@ private fun rememberMiniPlayerContentColors(useArtworkBackground: Boolean): Mini
                 title = colorScheme.onSurface,
                 secondary = colorScheme.onSurfaceVariant,
                 progress = colorScheme.primary,
-                progressTrack = colorScheme.outline.copy(alpha = 0.18f),
+                progressTrack = colorScheme.outlineVariant,
                 artworkContainer = colorScheme.surfaceVariant,
-                artworkBorder = colorScheme.outline.copy(alpha = 0.2f),
+                artworkBorder = colorScheme.outlineVariant,
                 primaryButtonContainer = colorScheme.primary,
                 primaryButtonIcon = colorScheme.onPrimary,
                 secondaryButtonContainer = colorScheme.surfaceContainerHighest,
