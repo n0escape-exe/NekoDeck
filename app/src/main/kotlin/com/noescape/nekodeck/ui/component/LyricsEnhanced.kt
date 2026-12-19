@@ -18,6 +18,7 @@ import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -95,10 +96,13 @@ import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeAlignment
 import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeLine
 import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeSyllable
 import com.mocharealm.accompanist.lyrics.core.model.synced.SyncedLine
+import com.mocharealm.accompanist.lyrics.ui.composable.list.LyricsScrollChain
 import com.mocharealm.accompanist.lyrics.ui.composable.list.rememberLyricsLazyListState
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeLyricsView
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsAnchor
+import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsFade
 import kotlinx.coroutines.isActive
+import com.noescape.nekodeck.LocalAnimationsDisabled
 import com.noescape.nekodeck.LocalPlayerConnection
 import com.noescape.nekodeck.R
 import com.noescape.nekodeck.constants.PlayerBackgroundStyle
@@ -112,6 +116,9 @@ import com.noescape.nekodeck.lyrics.WordTimestamp
 import com.noescape.nekodeck.lyrics.toLyricsEntries
 import com.noescape.nekodeck.ui.component.shimmer.ShimmerHost
 import com.noescape.nekodeck.ui.component.shimmer.TextPlaceholder
+import com.noescape.nekodeck.ui.theme.LocalVisualEffects
+import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.VisualEffects
 import com.noescape.nekodeck.ui.theme.rememberArchiveTuneLyricsFontFamily
 import com.noescape.nekodeck.utils.rememberEnumPreference
 import com.noescape.nekodeck.viewmodels.LyricsRenderScreenState
@@ -120,6 +127,7 @@ import kotlin.math.roundToInt
 
 private const val LRC_LEAD_MS = 300L
 private const val MIN_KARAOKE_SYLLABLE_DURATION_MS = 1
+private val EnhancedLyricsScrollChain = LyricsScrollChain()
 
 @Composable
 fun LyricsEnhanced(
@@ -142,7 +150,8 @@ fun LyricsEnhanced(
     val preferences = preparedLyrics?.preferences
     val lyricsClick = preferences?.clickEnabled ?: true
     val lyricsTextSize = preferences?.textSizeSp ?: 26f
-    val lyricsLineBlurPreference = preferences?.lineBlurEnabled ?: true
+    val reduceMotion = LocalAnimationsDisabled.current
+    val refractiveEffects = LocalVisualEffects.current == VisualEffects.Refractive && !reduceMotion
 
     val lyricsFontFamily = rememberArchiveTuneLyricsFontFamily()
 
@@ -153,7 +162,6 @@ fun LyricsEnhanced(
         } else {
             Color.White
         }
-    val lyricsLineBlur = lyricsLineBlurOverride ?: lyricsLineBlurPreference
 
     var isSelectionModeActive by rememberSaveable { mutableStateOf(false) }
     val selectedLineKeys = remember { mutableStateListOf<String>() }
@@ -244,7 +252,8 @@ fun LyricsEnhanced(
         onDispose { player.removeListener(listener) }
     }
 
-    LaunchedEffect(player, lifecycleOwner, lyricsRenderViewModel) {
+    LaunchedEffect(player, lifecycleOwner, lyricsRenderViewModel, isSynced) {
+        if (!isSynced) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             lyricsRenderViewModel.onPlaybackPositionChanged(
                 latestSliderPositionProvider.value() ?: player.currentPosition,
@@ -410,8 +419,12 @@ fun LyricsEnhanced(
     ) {
         when {
             lyricsState is LyricsRenderScreenState.Loading -> {
-                ShimmerHost {
-                    repeat(6) { TextPlaceholder() }
+                if (reduceMotion) {
+                    Text(stringResource(R.string.loading), color = textColor, modifier = Modifier.align(Alignment.Center))
+                } else {
+                    ShimmerHost {
+                        repeat(6) { TextPlaceholder() }
+                    }
                 }
             }
 
@@ -476,7 +489,7 @@ fun LyricsEnhanced(
                 BoxWithConstraints(
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    val lyricsViewportAnchor = remember(maxHeight) { LyricsAnchor.Fixed(maxHeight * 0.38f) }
+                    val lyricsViewportAnchor = remember(maxHeight) { LyricsAnchor.Fixed(maxHeight * 0.45f) }
 
                     CompositionLocalProvider(LocalLayoutDirection provides lyricsLayoutDirection) {
                         key(lyricsSessionKey, syncedLyrics) {
@@ -487,8 +500,8 @@ fun LyricsEnhanced(
                                 onLineClicked = { line ->
                                     if (isSelectionModeActive) {
                                         toggleSelectedLine(line.selectionKey())
-                                    } else if (lyricsClick && isSynced && line.start > 0) {
-                                        player.seekTo(line.start.toLong())
+                                    } else if (lyricsClick && line.start >= 0) {
+                                        player.seekTo((line.start.toLong() - lyricsSyncOffset.toLong()).coerceAtLeast(0L))
                                     }
                                 },
                                 onLinePressed = { line ->
@@ -512,7 +525,12 @@ fun LyricsEnhanced(
                                 showTranslation = showTranslations,
                                 showPhonetic = showPhonetics,
                                 anchor = lyricsViewportAnchor,
-                                keepAliveZone = 72.dp,
+                                topFade = LyricsFade.Fixed(if (refractiveEffects) 44.dp else 0.dp),
+                                bottomFade = LyricsFade.Fixed(if (refractiveEffects) 44.dp else 0.dp),
+                                keepAliveZone = if (refractiveEffects) 72.dp else 24.dp,
+                                itemSpacing = ((preferences?.lineSpacing ?: 1.3f) * 12).dp,
+                                scrollAnimationSpec = if (reduceMotion) snap() else SonoraMotion.settleSpring(),
+                                scrollChain = if (refractiveEffects) EnhancedLyricsScrollChain else null,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
@@ -1018,66 +1036,12 @@ private fun buildLineSyncedLrcLine(
     start: Int,
     end: Int,
 ): ISyncedLine {
-    val translation = providedTranslationTextForEntry(entry)
-    val normalizedRomanizedText = romanizedText?.trim()?.takeIf { it.isNotEmpty() }
-
-    if (normalizedRomanizedText == null) {
-        return SyncedLine(
-            content = entry.text,
-            translation = translation,
-            start = start,
-            end = end,
-        )
-    }
-
-    val syllables =
-        buildWrappingKaraokeSyllables(
-            content = entry.text,
-            romanizedText = normalizedRomanizedText,
-            start = start,
-            end = end,
-        )
-
-    return KaraokeLine.MainKaraokeLine(
-        syllables = syllables,
-        translation = translation,
-        alignment = KaraokeAlignment.Start,
+    // The library supports a line-wide phonetic caption without fabricated syllable times.
+    return SyncedLine(
+        content = entry.text,
+        translation = providedTranslationTextForEntry(entry),
         start = start,
         end = end,
+        phonetic = romanizedText?.trim()?.takeIf { it.isNotEmpty() },
     )
-}
-
-private fun buildWrappingKaraokeSyllables(
-    content: String,
-    romanizedText: String,
-    start: Int,
-    end: Int,
-): List<KaraokeSyllable> {
-    val contentUnits = content.toLyricsWrappingUnits().ifEmpty { listOf(content) }
-    val phoneticWords = romanizedText.split(Regex("\\s+")).filter(String::isNotEmpty)
-    val phoneticAnchorIndices =
-        contentUnits.indices.filter { index ->
-            contentUnits[index].any(Char::isLetterOrDigit)
-        }
-    val phoneticsByUnit = MutableList<String?>(contentUnits.size) { null }
-
-    if (phoneticAnchorIndices.isNotEmpty()) {
-        phoneticWords.forEachIndexed { wordIndex, word ->
-            val anchorIndex = wordIndex * phoneticAnchorIndices.size / phoneticWords.size
-            val unitIndex = phoneticAnchorIndices[anchorIndex]
-            phoneticsByUnit[unitIndex] = listOfNotNull(phoneticsByUnit[unitIndex], word).joinToString(" ")
-        }
-    }
-
-    val duration = (end - start).coerceAtLeast(contentUnits.size)
-    return contentUnits.mapIndexed { index, unit ->
-        val unitStart = start + (duration.toLong() * index / contentUnits.size).toInt()
-        val unitEnd = start + (duration.toLong() * (index + 1) / contentUnits.size).toInt()
-        KaraokeSyllable(
-            content = unit,
-            start = unitStart,
-            end = unitEnd.coerceAtLeast(unitStart + MIN_KARAOKE_SYLLABLE_DURATION_MS),
-            phonetic = phoneticsByUnit[index],
-        )
-    }
 }

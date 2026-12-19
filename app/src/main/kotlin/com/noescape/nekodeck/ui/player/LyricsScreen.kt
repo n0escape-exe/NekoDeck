@@ -12,11 +12,6 @@ package com.noescape.nekodeck.ui.player
 import android.content.res.Configuration
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -99,6 +94,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import com.noescape.nekodeck.LocalAnimationsDisabled
 import com.noescape.nekodeck.LocalDatabase
 import com.noescape.nekodeck.LocalPlayerConnection
 import com.noescape.nekodeck.R
@@ -179,7 +175,7 @@ internal fun LyricsScreen(
     val playerBackground by rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.DEFAULT)
     val configuredLyricsBackground by rememberEnumPreference(LyricsBackgroundStyleKey, LyricsBackgroundStyle.DEFAULT)
     val lyricsBackground = configuredLyricsBackground.resolveFor(playerBackground)
-    val disableBlur = LocalVisualEffects.current == VisualEffects.Tonal
+    val disableBlur = LocalVisualEffects.current == VisualEffects.Tonal || LocalAnimationsDisabled.current
     val blurRadius by rememberPreference(BlurRadiusKey, 48f)
     val playerCustomImageUri by rememberPreference(PlayerCustomImageUriKey, "")
     val playerCustomBlur by rememberPreference(PlayerCustomBlurKey, 0f)
@@ -612,19 +608,13 @@ private fun AppleMusicBackground(
                 .fillMaxSize()
                 .background(AppleMusicFallbackGradient.last()),
     ) {
-        if (showArtwork) AnimatedContent(
-            targetState = mediaMetadata.thumbnailUrl,
-            transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
-            label = "lyrics-apple-background",
-        ) { thumbnailUrl ->
-            if (thumbnailUrl != null) {
-                com.noescape.nekodeck.ui.component.CachedBlurredArtwork(
-                    model = thumbnailUrl,
-                    blurIntensity = 1.0f,
-                    alpha = 0.62f,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+        if (showArtwork && mediaMetadata.thumbnailUrl != null) {
+            com.noescape.nekodeck.ui.component.CachedBlurredArtwork(
+                model = mediaMetadata.thumbnailUrl,
+                blurIntensity = 1.0f,
+                alpha = 0.62f,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
         Box(
             modifier =
@@ -798,6 +788,7 @@ private fun AppleMusicLyricsPane(
     entranceProgress: State<Float>,
     modifier: Modifier = Modifier,
 ) {
+    val reduceMotion = LocalAnimationsDisabled.current
     LyricsContent(
         lyricsMode = lyricsMode,
         lyricsState = lyricsState,
@@ -807,10 +798,16 @@ private fun AppleMusicLyricsPane(
             modifier
                 .fillMaxSize()
                 .padding(horizontal = 24.dp)
-                .graphicsLayer {
-                    val remaining = (1f - entranceProgress.value) / (1f - ColorOsContentRevealProgress)
-                    translationY = 18.dp.toPx() * remaining.coerceIn(0f, 1f)
-                },
+                .then(
+                    if (reduceMotion) {
+                        Modifier
+                    } else {
+                        Modifier.graphicsLayer {
+                            val remaining = (1f - entranceProgress.value) / (1f - ColorOsContentRevealProgress)
+                            translationY = 18.dp.toPx() * remaining.coerceIn(0f, 1f)
+                        }
+                    },
+                ),
         textColor = foregroundColor,
     )
 }

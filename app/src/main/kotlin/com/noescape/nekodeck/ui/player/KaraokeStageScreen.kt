@@ -1,29 +1,20 @@
-@file:OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package com.noescape.nekodeck.ui.player
 
-import android.os.Build
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -36,6 +27,9 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -51,9 +45,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,20 +60,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -95,11 +93,19 @@ import com.noescape.nekodeck.constants.EnableHapticFeedbackKey
 import com.noescape.nekodeck.di.LyricsHelperEntryPoint
 import com.noescape.nekodeck.extensions.togglePlayPause
 import com.noescape.nekodeck.lyrics.LyricsSyncType
-import com.noescape.nekodeck.lyrics.PreparedLyricsLine
+import com.noescape.nekodeck.lyrics.LyricsTextDirection
+import com.noescape.nekodeck.lyrics.PreparedLyrics
 import com.noescape.nekodeck.models.MediaMetadata
 import com.noescape.nekodeck.ui.component.CachedBlurredArtwork
+import com.noescape.nekodeck.ui.component.InstrumentalBreakItem
+import com.noescape.nekodeck.ui.component.TimedLyricsLine
+import com.noescape.nekodeck.ui.component.activeLyricsIndex
+import com.noescape.nekodeck.ui.component.lyricLineAlpha
 import com.noescape.nekodeck.ui.component.nekodeckGlassRim
+import com.noescape.nekodeck.ui.component.rememberLyricsFollow
+import com.noescape.nekodeck.ui.theme.LocalVisualEffects
 import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.VisualEffects
 import com.noescape.nekodeck.ui.theme.rememberArchiveTuneLyricsFontFamily
 import com.noescape.nekodeck.ui.theme.withTabularNumbers
 import com.noescape.nekodeck.utils.makeTimeString
@@ -134,6 +140,7 @@ fun KaraokeStageScreen(
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val reduceMotion = LocalAnimationsDisabled.current
+    val artworkEffects = LocalVisualEffects.current == VisualEffects.Refractive && !reduceMotion
     val (enableHapticFeedback) = rememberPreference(EnableHapticFeedbackKey, true)
 
     BackHandler(enabled = backHandlerEnabled, onBack = onDismiss)
@@ -178,7 +185,6 @@ fun KaraokeStageScreen(
     val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsStateWithLifecycle()
     val canSkipNext by playerConnection.canSkipNext.collectAsStateWithLifecycle()
-    val playbackState by playerConnection.playbackState.collectAsStateWithLifecycle()
     val currentLyrics by playerConnection.currentLyrics.collectAsStateWithLifecycle(initialValue = null)
 
     val lyricsHelper =
@@ -234,7 +240,32 @@ fun KaraokeStageScreen(
         lyricsRenderViewModel.bind(mediaMetadata.id, durationMs)
     }
 
-    LaunchedEffect(player, lifecycleOwner, lyricsRenderViewModel) {
+    val lyricsState by lyricsRenderViewModel.state.collectAsStateWithLifecycle()
+    val syncType = (lyricsState as? LyricsRenderScreenState.Success)?.lyrics?.syncType
+    val isSynced = syncType != null && syncType != LyricsSyncType.PLAIN
+    DisposableEffect(player, lyricsRenderViewModel, isSynced) {
+        if (!isSynced) {
+            onDispose {}
+        } else {
+            val listener =
+                object : Player.Listener {
+                    override fun onEvents(player: Player, events: Player.Events) {
+                        if (
+                            events.contains(Player.EVENT_POSITION_DISCONTINUITY) ||
+                            events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
+                            events.contains(Player.EVENT_IS_PLAYING_CHANGED) ||
+                            events.contains(Player.EVENT_PLAYBACK_PARAMETERS_CHANGED)
+                        ) {
+                            lyricsRenderViewModel.onPlaybackPositionChanged(sliderPositionMs ?: player.currentPosition)
+                        }
+                    }
+                }
+            player.addListener(listener)
+            onDispose { player.removeListener(listener) }
+        }
+    }
+    LaunchedEffect(player, lifecycleOwner, lyricsRenderViewModel, isSynced) {
+        if (!isSynced) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             lyricsRenderViewModel.onPlaybackPositionChanged(sliderPositionMs ?: player.currentPosition)
             while (isActive) {
@@ -251,9 +282,11 @@ fun KaraokeStageScreen(
         }
     }
 
-    val lyricsState by lyricsRenderViewModel.state.collectAsStateWithLifecycle()
-    val livePositionMs by lyricsRenderViewModel.playbackPositionMs.collectAsStateWithLifecycle()
-    val effectivePosMs = (livePositionMs + lyricsSyncOffset.toLong()).coerceAtLeast(0L)
+    val livePositionMs = lyricsRenderViewModel.playbackPositionMs.collectAsStateWithLifecycle()
+    val effectivePosition =
+        remember(livePositionMs, lyricsSyncOffset) {
+            { livePositionMs.value + lyricsSyncOffset.toLong() }
+        }
 
     val scrimBrush =
         remember {
@@ -274,12 +307,11 @@ fun KaraokeStageScreen(
                     indication = null,
                 ) {},
     ) {
-        // Reuse blurred artwork backdrop
-        if (!mediaMetadata.thumbnailUrl.isNullOrBlank()) {
+        if (artworkEffects && !mediaMetadata.thumbnailUrl.isNullOrBlank()) {
             CachedBlurredArtwork(
                 model = mediaMetadata.thumbnailUrl,
                 blurIntensity = 0.95f,
-                alpha = 0.65f,
+                alpha = 0.54f,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -343,18 +375,22 @@ fun KaraokeStageScreen(
                 }
             }
 
-            // Center Stage: Previous, Current (word fill / line highlight), Next
+            // Keep the lyrics viewport separate from the transport controls.
             Box(
                 modifier =
                     Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .widthIn(max = 720.dp),
+                        .widthIn(max = 720.dp)
+                        .fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
                 when (val state = lyricsState) {
                     LyricsRenderScreenState.Loading -> {
-                        CircularWavyProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        if (reduceMotion) {
+                            Text(stringResource(R.string.loading), color = Color.White)
+                        } else {
+                            CircularWavyProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                     LyricsRenderScreenState.Empty,
                     is LyricsRenderScreenState.Error -> {
@@ -362,34 +398,30 @@ fun KaraokeStageScreen(
                     }
                     is LyricsRenderScreenState.Success -> {
                         val prepared = state.lyrics
-                        if (prepared.syncType == LyricsSyncType.PLAIN || prepared.lines.isEmpty()) {
+                        if (prepared.lines.isEmpty()) {
                             KaraokeEmptyState(onDismiss = onDismiss)
                         } else {
-                            KaraokeStageLyricsBody(
-                                lines = prepared.lines,
-                                isWordSynced = prepared.syncType == LyricsSyncType.WORD,
-                                positionMs = effectivePosMs,
-                                reduceMotion = reduceMotion,
-                                onSeekToLine = { lineStartMs ->
-                                    player.seekTo(lineStartMs)
-                                },
-                            )
+                            key(mediaMetadata.id) {
+                                KaraokeStageLyricsBody(
+                                    lyrics = prepared,
+                                    positionProvider = effectivePosition,
+                                    reduceMotion = reduceMotion,
+                                    onSeekToLine = { lineStartMs ->
+                                        player.seekTo((lineStartMs - lyricsSyncOffset.toLong()).coerceAtLeast(0L))
+                                    },
+                                )
+                            }
                         }
                     }
                 }
-            }
-
-            // Hidden placeholder area for future stem sliders (Phase 3)
-            if (false) {
-                Box(modifier = Modifier.fillMaxWidth().height(0.dp))
             }
 
             // Bottom Stage Controls: Key Shift (-6..+6) + Progress + Transport
             Column(
                 modifier =
                     Modifier
-                        .fillMaxWidth()
                         .widthIn(max = 600.dp)
+                        .fillMaxWidth()
                         .clip(KaraokeCardShape)
                         .background(Color.White.copy(alpha = 0.08f))
                         .nekodeckGlassRim(shape = KaraokeCardShape, width = 1.dp, intensity = 0.45f)
@@ -618,174 +650,133 @@ fun KaraokeStageScreen(
 
 @Composable
 private fun KaraokeStageLyricsBody(
-    lines: List<PreparedLyricsLine>,
-    isWordSynced: Boolean,
-    positionMs: Long,
+    lyrics: PreparedLyrics,
+    positionProvider: () -> Long,
     reduceMotion: Boolean,
     onSeekToLine: (Long) -> Unit,
 ) {
     val lyricsFontFamily = rememberArchiveTuneLyricsFontFamily()
-    val currentIndex =
-        remember(lines, positionMs) {
-            val idx = lines.indexOfLast { it.startMs <= positionMs }
-            if (idx < 0) 0 else idx
-        }
-    val prevLine = lines.getOrNull(currentIndex - 1)
-    val currentLine = lines.getOrNull(currentIndex)
-    val nextLine = lines.getOrNull(currentIndex + 1)
+    val lines = lyrics.lines
+    val synced = lyrics.syncType != LyricsSyncType.PLAIN
+    val preferences = lyrics.preferences
+    val currentIndex by remember(lines, synced, positionProvider) {
+        derivedStateOf { if (synced) activeLyricsIndex(lines, positionProvider()) { it.startMs } else -1 }
+    }
+    val listState = rememberLazyListState()
+    val follow =
+        rememberLyricsFollow(
+            listState = listState,
+            sessionKey = lines,
+            activeIndex = currentIndex.coerceAtLeast(0),
+            autoFollow = synced && preferences.scrollEnabled,
+            reduceMotion = reduceMotion,
+        )
+    val browsing = follow.browsing || !preferences.scrollEnabled
+    val lyricColor = Color.White
+    val baseFontSize = preferences.textSizeSp * 1.14f
 
-    val inactiveBlurModifier =
-        if (!reduceMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Modifier.blur(1.5.dp)
-        } else {
-            Modifier
-        }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterVertically),
-    ) {
-        // Previous line (faded + soft iOS depth blur)
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .then(inactiveBlurModifier)
-                    .clickable(enabled = prevLine != null) {
-                        prevLine?.let { onSeekToLine(it.startMs) }
-                    },
-            contentAlignment = Alignment.Center,
-        ) {
-            AnimatedContent(
-                targetState = prevLine?.text.orEmpty(),
-                transitionSpec = {
-                    if (reduceMotion) {
-                        fadeIn(snap()) togetherWith fadeOut(snap())
-                    } else {
-                        (slideInVertically(SonoraMotion.coverSpring()) { it / 3 } + fadeIn(SonoraMotion.glowSpring())) togetherWith
-                            (slideOutVertically(SonoraMotion.glowSpring()) { -it / 3 } + fadeOut(SonoraMotion.glowSpring()))
-                    }
-                },
-                label = "karaokePrevLine",
-            ) { text ->
-                Text(
-                    text = text,
-                    fontFamily = lyricsFontFamily,
-                    fontSize = 18.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = 0.34f),
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-
-        // Current line (iOS-style upward spring glide + scale + word lift)
-        AnimatedContent(
-            targetState = currentLine,
-            transitionSpec = {
-                if (reduceMotion) {
-                    fadeIn(snap()) togetherWith fadeOut(snap())
-                } else {
-                    (slideInVertically(SonoraMotion.coverSpring()) { it / 3 } +
-                        scaleIn(SonoraMotion.coverSpring(), initialScale = 0.94f) +
-                        fadeIn(SonoraMotion.coverSpring())) togetherWith
-                        (slideOutVertically(SonoraMotion.glowSpring()) { -it / 3 } +
-                            scaleOut(SonoraMotion.glowSpring(), targetScale = 0.94f) +
-                            fadeOut(SonoraMotion.glowSpring()))
-                }
-            },
-            label = "karaokeCurrentLine",
-        ) { line ->
-            if (line == null) return@AnimatedContent
-            if (isWordSynced && line.main.words.isNotEmpty()) {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    line.main.words.forEach { word ->
-                        val wordDur = (word.endMs - word.startMs).coerceAtLeast(1L)
-                        val rawProgress = ((positionMs - word.startMs).toFloat() / wordDur.toFloat()).coerceIn(0f, 1f)
-                        val progress by animateFloatAsState(
-                            targetValue = rawProgress,
-                            animationSpec = if (reduceMotion) snap() else SonoraMotion.glowSpring(),
-                            label = "karaokeWordProgress",
-                        )
-                        val isActiveWord = positionMs in word.startMs..word.endMs
-                        val scale by animateFloatAsState(
-                            targetValue = if (isActiveWord && !reduceMotion) 1.07f else 1f,
-                            animationSpec = if (reduceMotion) snap() else SonoraMotion.buttonSpring(),
-                            label = "karaokeWordScale",
-                        )
-                        val liftPx by animateFloatAsState(
-                            targetValue = if (isActiveWord && !reduceMotion) -5f else 0f,
-                            animationSpec = if (reduceMotion) snap() else SonoraMotion.buttonSpring(),
-                            label = "karaokeWordLift",
-                        )
-                        Text(
-                            text = word.text,
-                            fontFamily = lyricsFontFamily,
-                            fontSize = 32.sp,
-                            lineHeight = 40.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White.copy(alpha = 0.38f + 0.62f * progress),
-                            modifier =
-                                Modifier
-                                    .graphicsLayer {
-                                        scaleX = scale
-                                        scaleY = scale
-                                        translationY = liftPx
-                                    }.drawBehind {
-                                        if (progress > 0.02f) {
-                                            drawLine(
-                                                color = Color.White.copy(alpha = 0.85f * progress),
-                                                start = Offset(0f, size.height - 2.dp.toPx()),
-                                                end = Offset(size.width * progress, size.height - 2.dp.toPx()),
-                                                strokeWidth = 2.5.dp.toPx(),
-                                            )
-                                        }
-                                    },
-                        )
-                    }
-                }
-            } else {
-                Text(
-                    text = line.text,
-                    fontFamily = lyricsFontFamily,
-                    fontSize = 30.sp,
-                    lineHeight = 38.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-
-        // Next line (smaller, dimmed)
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = nextLine != null) {
-                        nextLine?.let { onSeekToLine(it.startMs) }
-                    },
-            contentAlignment = Alignment.Center,
-        ) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!synced) {
             Text(
-                text = nextLine?.text.orEmpty(),
-                fontFamily = lyricsFontFamily,
-                fontSize = 20.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = 0.64f),
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                text = stringResource(R.string.lyrics_search_plain_badge),
+                style = MaterialTheme.typography.labelLarge,
+                color = lyricColor.copy(alpha = 0.68f),
+                modifier = Modifier.padding(top = 12.dp),
             )
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().nestedScroll(follow),
+                contentPadding = if (synced && preferences.scrollEnabled) PaddingValues(vertical = maxHeight / 2) else PaddingValues(vertical = 20.dp),
+            ) {
+                itemsIndexed(lines, key = { index, line -> "$index:${line.id}" }) { index, line ->
+                    val active = synced && index == currentIndex
+                    val lineAlpha by animateFloatAsState(
+                        targetValue = lyricLineAlpha(index, currentIndex, synced, browsing),
+                        animationSpec = if (reduceMotion) snap() else SonoraMotion.settleSpring(),
+                        label = "karaokeLineAlpha",
+                    )
+                    val focus by animateFloatAsState(
+                        targetValue = if (active || !synced || browsing || reduceMotion) 1f else 0f,
+                        animationSpec = if (reduceMotion) snap() else SonoraMotion.settleSpring(),
+                        label = "karaokeLineFocus",
+                    )
+                    Column(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .then(
+                                    if (synced && preferences.clickEnabled && line.startMs >= 0L) {
+                                        Modifier.clickable {
+                                            onSeekToLine(line.startMs)
+                                            follow.resume()
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .padding(vertical = (preferences.lineSpacing * 8).dp)
+                                .graphicsLayer {
+                                    scaleX = 0.95f + 0.05f * focus
+                                    scaleY = scaleX
+                                    alpha = lineAlpha.coerceIn(0f, 1f)
+                                    if (!active) compositingStrategy = CompositingStrategy.ModulateAlpha
+                                },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (synced && line.isInstrumental) {
+                            InstrumentalBreakItem(
+                                durationMs = line.endMs - line.startMs,
+                                currentPositionProvider = positionProvider,
+                                startTimeMs = line.startMs,
+                                textColor = lyricColor,
+                                inactiveAlpha = 0.4f,
+                            )
+                        } else {
+                            CompositionLocalProvider(
+                                LocalLayoutDirection provides
+                                    if (line.direction == LyricsTextDirection.RTL) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                            ) {
+                                if (synced && (line.main.words.isNotEmpty() || line.backgrounds.any { it.words.isNotEmpty() })) {
+                                    TimedLyricsLine(
+                                        line = line,
+                                        isActive = active,
+                                        currentPositionProvider = positionProvider,
+                                        textColor = lyricColor,
+                                        baseFontSize = baseFontSize,
+                                        textAlign = TextAlign.Center,
+                                        lyricsFontFamily = lyricsFontFamily,
+                                        isRtl = line.direction == LyricsTextDirection.RTL,
+                                        bounceFactor = preferences.v2BounceFactor,
+                                        glowFactor = preferences.v2GlowFactor,
+                                        fillTransitionWidth = preferences.v2FillTransitionWidthDp,
+                                        lineSpacing = preferences.lineSpacing,
+                                    )
+                                } else {
+                                    Text(
+                                        text = line.text,
+                                        fontFamily = lyricsFontFamily,
+                                        fontSize = baseFontSize.sp,
+                                        lineHeight = (baseFontSize * preferences.lineSpacing).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = lyricColor,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                                if (preferences.showTranslations && !line.translation.isNullOrBlank()) {
+                                    Text(
+                                        text = line.translation,
+                                        color = lyricColor.copy(alpha = 0.70f),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
