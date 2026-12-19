@@ -1217,6 +1217,7 @@ class MusicService :
 
     override fun onCreate() {
         super.onCreate()
+        connectivityManager = getSystemService()!!
         equalizerPlaybackController.attach(this)
         ensureScopesActive()
 
@@ -1398,7 +1399,6 @@ class MusicService :
             }
         }
 
-        connectivityManager = getSystemService()!!
         connectivityObserver = NetworkConnectivityObserver(this)
 
         scope.launch {
@@ -4193,9 +4193,13 @@ class MusicService :
         clearAutomix()
         steerController.onExplicitQueueStarted()
 
-        // Start playback of preloadItem immediately without awaiting DataStore or network queue status.
+        // Use the cached preferences for the tap path; hydration reads one consistent snapshot.
         val immediatePreloadItem =
             queue.preloadItem
+                ?.takeUnless { song ->
+                    (song.explicit && dataStore.get(HideExplicitKey, false)) ||
+                        (song.isMusicVideo && hideMusicVideos)
+                }
                 ?.toMediaItem()?.withQueueEntry(recommended = false)
                 ?.takeUnless { item -> item.hasBlockedArtist(blockedArtistIds) }
         if (immediatePreloadItem != null) {
@@ -4208,22 +4212,26 @@ class MusicService :
         }
 
         initialQueueJob = scope.launch(SilentHandler) {
-            val permanentShuffle = withContext(Dispatchers.IO) { dataStore.get(PermanentShuffleKey, false) }
-            if (!permanentShuffle) {
+            val preferences = dataStore.data.first()
+            if (preferences[PermanentShuffleKey] != true) {
                 player.shuffleModeEnabled = false
             }
-            val hideExplicit = withContext(Dispatchers.IO) { dataStore.get(HideExplicitKey, false) }
-            val hideVideo = withContext(Dispatchers.IO) { dataStore.get(HideVideoKey, false) }
-            val autoLoadMoreEnabled = withContext(Dispatchers.IO) { dataStore.get(AutoLoadMoreKey, true) }
+            val hideExplicit = preferences[HideExplicitKey] ?: false
+            val hideVideo = preferences[HideVideoKey] ?: false
+            val autoLoadMoreEnabled = preferences[AutoLoadMoreKey] ?: true
+            val blocked = loadBlockedArtistIds()
             val preloadItem =
                 immediatePreloadItem?.takeUnless { item ->
-                    item.hasBlockedArtist(loadBlockedArtistIds())
+                    item.hasBlockedArtist(blocked) ||
+                        (hideExplicit && item.metadata?.explicit == true) ||
+                        (hideVideo && item.metadata?.isMusicVideo == true)
                 }
             var initialStatus = try {
                 withContext(Dispatchers.IO) {
-                    queue
-                        .getInitialStatus()
-                        .filterPlaybackContent(hideExplicit, hideVideo)
+                    queue.getInitialStatus()
+                        .filterExplicit(hideExplicit)
+                        .filterVideo(hideVideo)
+                        .filterBlockedArtists(blocked)
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -4243,9 +4251,10 @@ class MusicService :
                     pagesLoaded++
                     val nextItems =
                         withContext(Dispatchers.IO) {
-                            queue
-                                .nextPage()
-                                .filterPlaybackContent(hideExplicit, hideVideo)
+                            queue.nextPage()
+                                .filterExplicit(hideExplicit)
+                                .filterVideo(hideVideo)
+                                .filterBlockedArtists(blocked)
                         }
                     if (nextItems.isNotEmpty()) {
                         expandedItems += nextItems
@@ -7428,13 +7437,13 @@ class MusicService :
             isSilentStreamRecoveryActive.value = false
             val currentMediaId = player.currentMediaItem?.mediaId
             PlaybackTimingTracker.markStateReady(currentMediaId)
-            val quality = playbackPreloadConfiguration?.quality
-            if (currentMediaId != null && quality != null) {
+            if (currentMediaId != null) {
+                val lowData = isLowDataModeActive()
                 val peekReq =
                     AudioStreamRequest(
                         mediaId = currentMediaId,
-                        quality = quality,
-                        networkMetered = connectivityManager.isActiveNetworkMetered,
+                        quality = if (lowData) AudioQuality.LOW else audioQuality,
+                        networkMetered = lowData || connectivityManager.isActiveNetworkMetered,
                         purpose = StreamPurpose.PLAYBACK,
                         authState = YouTube.currentPlaybackAuthState(),
                         allowModules = false,
@@ -7593,25 +7602,22 @@ class MusicService :
                 authState = YouTube.currentPlaybackAuthState(),
                 allowModules = false,
             )
-        if (resolveAudioStream.peek(request) != null ||
-            playerCache.isFullyCached(mediaId) ||
-            downloadCache.isFullyCached(mediaId)
-        ) return
-
+        if (touchPreloadMediaId == mediaId && touchPreloadJob?.isActive == true) return
         touchPreloadJob?.cancel()
         touchPreloadMediaId = mediaId
         touchPreloadJob =
             ioScope.launch {
                 try {
-                    withTimeoutOrNull(3_000L) { resolveAudioStream.preload(request) }
+                    if (resolveAudioStream.peek(request) == null &&
+                        !playerCache.isFullyCached(mediaId) &&
+                        !downloadCache.isFullyCached(mediaId)
+                    ) {
+                        withTimeoutOrNull(3_000L) { resolveAudioStream.preload(request) }
+                    }
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (_: Exception) {
                     // Regular playback resolution handles failures on click.
-                } finally {
-                    if (touchPreloadMediaId == mediaId) {
-                        touchPreloadMediaId = null
-                    }
                 }
             }
     }
@@ -7627,6 +7633,11 @@ class MusicService :
     private fun updateNextStreamPreload() {
         val configuration = playbackPreloadConfiguration
         if (configuration == null || !configuration.enabled) {
+            nextStreamPreloader.cancel()
+            return
+        }
+
+        if (isLowDataModeActive()) {
             nextStreamPreloader.cancel()
             return
         }
@@ -7676,9 +7687,9 @@ class MusicService :
                     mediaId = nextMediaId,
                     playlistId = null,
                     quality = configuration.quality,
-                    networkMetered = false,
+                    networkMetered = connectivityManager.isActiveNetworkMetered,
                     purpose = StreamPurpose.PLAYBACK,
-                    authState = configuration.authState,
+                    authState = YouTube.currentPlaybackAuthState(),
                     pinnedFormatId = null,
                     moduleMetadata = nextMediaItem.metadata?.moduleMatchMetadata(),
                 ),
@@ -8211,48 +8222,47 @@ class MusicService :
         }
     }
 
-    private fun createPlayerCacheDataSourceFactory(cacheWriteEnabled: Boolean): CacheDataSource.Factory =
-        CacheDataSource
-            .Factory()
-            .setCache(playerCache)
-            .setUpstreamDataSourceFactory(createResolvedUpstreamDataSourceFactory())
-            .apply {
-                if (!cacheWriteEnabled) {
-                    setCacheWriteDataSinkFactory(null)
-                }
-            }.setFlags(FLAG_IGNORE_CACHE_ON_ERROR)
-
     private fun createDataSourceFactory(): DataSource.Factory {
+        val directFactory = createResolvedUpstreamDataSourceFactory()
+        fun streamingFactory(writeEnabled: Boolean) =
+            CacheDataSource.Factory()
+                .setCache(playerCache)
+                .setUpstreamDataSourceFactory(directFactory)
+                .setFlags(FLAG_IGNORE_CACHE_ON_ERROR)
+                .apply {
+                    if (!writeEnabled) setCacheWriteDataSinkFactory(null)
+                }
+        val cachedStreaming = streamingFactory(writeEnabled = true)
+        val readOnlyStreaming = streamingFactory(writeEnabled = false)
         val downloadedFactory =
             CacheDataSource.Factory()
                 .setCache(downloadCache)
                 .setCacheWriteDataSinkFactory(null)
-        val streamingFactory = DataSource.Factory {
-            createPlayerCacheDataSourceFactory(
-                cacheWriteEnabled = !isLowDataModeActive(),
-            ).createDataSource()
-        }
-        val directFactory = createResolvedUpstreamDataSourceFactory()
 
         return DataSource.Factory {
             SchemeRoutingDataSource { dataSpec ->
                 val mediaId = dataSpec.key
-                when {
-                    dataSpec.uri.shouldBypassPlayerCache() || (mediaId != null && mediaId in cacheBypassMediaIds) -> directFactory
-                    else -> {
-                        if (mediaId != null) {
+                if (dataSpec.uri.shouldBypassPlayerCache() || (mediaId != null && mediaId in cacheBypassMediaIds)) {
+                    directFactory
+                } else {
+                    val downloaded = mediaId != null && downloadCache.isFullyCached(mediaId)
+                    if (mediaId != null) {
+                        // Uncached YouTube opens read the stored format in resolvePlaybackDataSpec.
+                        if (downloaded || dataSpec.uri.shouldBypassYouTubeResolver() ||
+                            playerCache.isCached(mediaId, dataSpec.position, 1L)
+                        ) {
                             database.getFormatByIdBlocking(mediaId)?.let { format ->
                                 format.toCastMimeType()?.let { castMimeTypeCache.put(mediaId, it) }
                                 audioNormalizationFactorCache[mediaId] =
                                     calculateAudioNormalizationFactor(format, normalizeAudio = true)
                             }
-                            scope.launch(Dispatchers.IO) { recoverSong(mediaId) }
                         }
-                        if (mediaId != null && downloadCache.isFullyCached(mediaId)) {
-                            downloadedFactory
-                        } else {
-                            streamingFactory
-                        }
+                        scope.launch(Dispatchers.IO) { recoverSong(mediaId) }
+                    }
+                    when {
+                        downloaded -> downloadedFactory
+                        isLowDataModeActive() -> readOnlyStreaming
+                        else -> cachedStreaming
                     }
                 }
             }
@@ -8304,7 +8314,7 @@ class MusicService :
             AudioStreamRequest(
                 mediaId = mediaId,
                 quality = if (lowDataModeActive) AudioQuality.LOW else audioQuality,
-                networkMetered = lowDataModeActive,
+                networkMetered = lowDataModeActive || connectivityManager.isActiveNetworkMetered,
                 purpose = StreamPurpose.PLAYBACK,
                 authState = YouTube.currentPlaybackAuthState(),
                 allowModules = false,
@@ -8382,7 +8392,7 @@ class MusicService :
                         AudioStreamRequest(
                             mediaId = mediaId,
                             quality = if (lowDataModeActive) AudioQuality.LOW else audioQuality,
-                            networkMetered = lowDataModeActive,
+                            networkMetered = lowDataModeActive || connectivityManager.isActiveNetworkMetered,
                             purpose = StreamPurpose.PLAYBACK,
                             authState = YouTube.currentPlaybackAuthState(),
                             pinnedFormatId = pinnedFormatId,
