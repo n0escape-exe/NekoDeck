@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 
@@ -94,11 +95,27 @@ fun Modifier.prismaticAurora(
     bloom: () -> Float,
     rim: () -> Float,
 ): Modifier =
+    composed {
+        val shader =
+            remember(useShader) {
+                if (useShader && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RuntimeShader(AURORA_SHADER) else null
+            }
+        auroraDraw(shader, cornerRadius, rimWidth, sweep, bloom, rim)
+    }
+
+private fun Modifier.auroraDraw(
+    shader: Any?,
+    cornerRadius: Dp,
+    rimWidth: Dp,
+    sweep: () -> Float,
+    bloom: () -> Float,
+    rim: () -> Float,
+): Modifier =
     drawWithCache {
         val radiusPx = cornerRadius.toPx().coerceAtMost(size.minDimension / 2f)
         val rimWidthPx = rimWidth.toPx()
-        if (useShader && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val shader = RuntimeShader(AURORA_SHADER)
+        if (shader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            shader as RuntimeShader
             shader.setFloatUniform("size", size.width, size.height)
             shader.setFloatUniform("radius", radiusPx)
             shader.setFloatUniform("rimWidth", rimWidthPx)
@@ -122,23 +139,27 @@ fun Modifier.prismaticAurora(
                     AuroraFallbackColors + AuroraFallbackColors.first(),
                     Offset(size.width / 2f, size.height / 2f),
                 )
-            val bandColors = listOf(Color.Transparent) + AuroraFallbackColors + Color.Transparent
+            val bandBrush =
+                Brush.horizontalGradient(
+                    colors = listOf(Color.Transparent) + AuroraFallbackColors + Color.Transparent,
+                    startX = 0f,
+                    endX = size.width,
+                )
             onDrawWithContent {
                 drawContent()
                 val bloomValue = bloom()
                 val rimValue = rim()
                 if (bloomValue >= 0.003f) {
-                    val front = size.width * (-0.45f + 1.9f * sweep())
-                    drawRoundRect(
-                        brush =
-                            Brush.horizontalGradient(
-                                colors = bandColors,
-                                startX = front - size.width * 0.5f,
-                                endX = front + size.width * 0.5f,
-                            ),
-                        cornerRadius = corner,
-                        alpha = bloomValue * 0.7f,
-                    )
+                    val dx = size.width * (-0.45f + 1.9f * sweep()) - size.width * 0.5f
+                    translate(left = dx) {
+                        drawRoundRect(
+                            brush = bandBrush,
+                            topLeft = Offset(-dx, 0f),
+                            size = size,
+                            cornerRadius = corner,
+                            alpha = bloomValue * 0.7f,
+                        )
+                    }
                 }
                 if (rimValue >= 0.003f) {
                     drawRoundRect(
