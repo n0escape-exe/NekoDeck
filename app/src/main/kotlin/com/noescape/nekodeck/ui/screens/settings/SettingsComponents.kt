@@ -20,6 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -193,14 +198,105 @@ private fun BannerIconBadge(icon: Int, container: Color, tint: Color) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SettingsHeroCard(
+    summary: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(SettingsDimensions.HeroCornerRadius)
+    val gradient =
+        remember(colors.surfaceContainerHighest, colors.surfaceContainer) {
+            Brush.linearGradient(listOf(colors.surfaceContainerHighest, colors.surfaceContainer))
+        }
+    Box(
+        modifier =
+            modifier
+                .padding(horizontal = SettingsDimensions.ScreenHorizontalPadding)
+                .padding(top = 4.dp)
+                .pressScale(0.985f),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(gradient)
+                    .clickable(role = Role.Button, onClick = onClick)
+                    .heightIn(min = SettingsDimensions.HeroMinHeight)
+                    .padding(SettingsDimensions.HeroPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(SettingsDimensions.HeroBadgeSize)
+                        .clip(MaterialShapes.Cookie9Sided.toShape())
+                        .background(colors.onSurface),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.small_icon),
+                    contentDescription = null,
+                    tint = colors.surface,
+                    modifier = Modifier.size(SettingsDimensions.HeroLogoSize),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f).padding(start = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Surface(shape = CircleShape, color = colors.onSurface.copy(alpha = 0.08f)) {
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            Box(
+                modifier =
+                    Modifier
+                        .padding(start = 8.dp)
+                        .size(SettingsDimensions.HeroChevronSize)
+                        .background(colors.onSurface, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.navigate_next),
+                    contentDescription = null,
+                    tint = colors.surface,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun SettingsSectionLabel(
     text: String,
     modifier: Modifier = Modifier,
-    badge: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = colors.onSurface,
         modifier =
             modifier
                 .fillMaxWidth()
@@ -209,31 +305,8 @@ internal fun SettingsSectionLabel(
                     end = SettingsDimensions.ScreenHorizontalPadding + 4.dp,
                     top = SettingsDimensions.SectionSpacing,
                     bottom = 10.dp,
-                ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.onSurface,
-            modifier = Modifier.semantics { heading() },
-        )
-        if (!badge.isNullOrBlank()) {
-            Surface(
-                shape = CircleShape,
-                color = colors.surfaceContainerHigh,
-            ) {
-                Text(
-                    text = badge,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                )
-            }
-        }
-    }
+                ).semantics { heading() },
+    )
 }
 
 @Composable

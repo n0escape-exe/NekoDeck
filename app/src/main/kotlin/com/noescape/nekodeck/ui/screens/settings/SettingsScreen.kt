@@ -12,17 +12,24 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -30,16 +37,17 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -51,7 +59,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -78,6 +91,7 @@ import com.noescape.nekodeck.ui.component.IconButton as NavigationIconButton
 private val SearchTermSeparator = Regex("\\s+")
 private val SettingsPlacementSpec = spring<IntOffset>(stiffness = Spring.StiffnessMediumLow)
 private val SettingsBannerFadeOut = tween<Float>(durationMillis = 120)
+private val SearchPillEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 @Composable
 fun SettingsScreen(navController: NavController, latestVersionName: String) {
@@ -122,6 +136,7 @@ fun SettingsScreen(navController: NavController, latestVersionName: String) {
         showPermissionHint = !isStorageGranted || !isNotificationGranted,
         onBack = navController::navigateUp,
         onBackToMain = navController::backToMain,
+        onOpenAbout = { navController.navigate("settings/about") },
         onOpenUpdate = { navController.navigate("settings/update") },
         onRequestPermission = {
             val toRequest = buildList {
@@ -141,10 +156,29 @@ private fun SettingsPage(
     showPermissionHint: Boolean,
     onBack: () -> Unit,
     onBackToMain: () -> Unit,
+    onOpenAbout: () -> Unit,
     onOpenUpdate: () -> Unit,
     onRequestPermission: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    var searchCollapsed by remember { mutableStateOf(false) }
+    val searchScrollConnection =
+        remember(listState) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    val scrolledPastTop = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 100
+                    if (available.y < -8f && scrolledPastTop) {
+                        searchCollapsed = true
+                    } else if (available.y > 8f) {
+                        searchCollapsed = false
+                    }
+                    return Offset.Zero
+                }
+            }
+        }
+    val heroSummary =
+        stringResource(R.string.nekodeck_settings_hero_summary, BuildConfig.VERSION_NAME, Build.VERSION.RELEASE)
     var dismissedVersion by rememberSaveable { mutableStateOf<String?>(null) }
     val isSearching = query.isNotBlank()
     val visibleGroups = remember(groups, query) {
@@ -179,7 +213,7 @@ private fun SettingsPage(
                             modifier =
                                 Modifier
                                     .padding(start = 12.dp)
-                                    .background(colors.surfaceContainerHigh, androidx.compose.foundation.shape.CircleShape),
+                                    .background(colors.surfaceContainerHigh, CircleShape),
                         ) {
                             NavigationIconButton(onClick = onBack, onLongClick = onBackToMain) {
                                 Icon(
@@ -194,134 +228,187 @@ private fun SettingsPage(
             }
         },
     ) { innerPadding ->
-        LazyColumn(
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Box(
             modifier = Modifier.fillMaxSize()
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
                 .windowInsetsPadding(
                     LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-                ),
-            contentPadding = PaddingValues(
-                top = 4.dp,
-                bottom = SettingsDimensions.ScreenBottomPadding,
-            ),
+                ).nestedScroll(searchScrollConnection),
         ) {
-            item(key = "settings_search", contentType = "settings_search") {
-                SettingsSearch(
-                    query,
-                    onQueryChange = { query = it },
-                    modifier = Modifier.settingsWidth().padding(horizontal = SettingsDimensions.ScreenHorizontalPadding),
-                )
-            }
-
-            if (!isSearching) {
-                groups.forEach { group ->
-                    if (group.quickAccessItems.isNotEmpty()) {
-                        item(key = "quick_${group.key}", contentType = "settings_quick_access") {
-                            SettingsQuickAccess(
-                                items = group.quickAccessItems,
-                                modifier = Modifier.settingsWidth().padding(top = SettingsDimensions.SectionSpacing),
+            LazyColumn(
+                state = listState,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = 4.dp,
+                    bottom = SettingsDimensions.ScreenBottomPadding +
+                        SettingsDimensions.SearchPillHeight + SettingsDimensions.SearchPillMargin * 2,
+                ),
+            ) {
+                if (!isSearching) {
+                    item(key = "settings_hero", contentType = "settings_hero") {
+                        SettingsHeroCard(
+                            summary = heroSummary,
+                            onClick = onOpenAbout,
+                            modifier = settingsContentModifier(animatePlacement),
+                        )
+                    }
+                    groups.forEach { group ->
+                        if (group.quickAccessItems.isNotEmpty()) {
+                            item(key = "quick_${group.key}", contentType = "settings_quick_access") {
+                                SettingsQuickAccess(
+                                    items = group.quickAccessItems,
+                                    modifier = Modifier.settingsWidth().padding(top = SettingsDimensions.SectionSpacing),
+                                )
+                            }
+                        }
+                    }
+                    if (updateVersion != null && updateVersion != dismissedVersion) {
+                        item(key = "settings_update", contentType = "settings_banner") {
+                            SettingsUpdateBanner(
+                                latestVersion = updateVersion,
+                                onClick = onOpenUpdate,
+                                onDismiss = { dismissedVersion = updateVersion },
+                                modifier = bannerModifier(animatePlacement),
+                            )
+                        }
+                    }
+                    if (showPermissionHint) {
+                        item(key = "settings_permission", contentType = "settings_banner") {
+                            SettingsPermissionBanner(
+                                onRequestPermission = onRequestPermission,
+                                modifier = bannerModifier(animatePlacement),
                             )
                         }
                     }
                 }
-                if (updateVersion != null && updateVersion != dismissedVersion) {
-                    item(key = "settings_update", contentType = "settings_banner") {
-                        SettingsUpdateBanner(
-                            latestVersion = updateVersion,
-                            onClick = onOpenUpdate,
-                            onDismiss = { dismissedVersion = updateVersion },
-                            modifier = bannerModifier(animatePlacement),
+
+                if (visibleGroups.isEmpty()) {
+                    item(key = "empty_settings_search", contentType = "settings_empty") {
+                        Text(
+                            text = stringResource(R.string.nekodeck_no_settings_results),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.settingsWidth()
+                                .padding(
+                                    top = SettingsDimensions.SectionSpacing,
+                                    start = SettingsDimensions.RowHorizontalPadding,
+                                    end = SettingsDimensions.RowHorizontalPadding,
+                                )
+                                .semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
                 }
-                if (showPermissionHint) {
-                    item(key = "settings_permission", contentType = "settings_banner") {
-                        SettingsPermissionBanner(
-                            onRequestPermission = onRequestPermission,
-                            modifier = bannerModifier(animatePlacement),
+                visibleGroups.forEach { group ->
+                    item(key = "section_${group.key}", contentType = "settings_section") {
+                        SettingsSectionLabel(
+                            text = group.title,
+                            modifier = settingsContentModifier(animatePlacement),
+                        )
+                    }
+                    itemsIndexed(
+                        items = group.items,
+                        key = { _, item -> item.key },
+                        contentType = { _, _ -> "settings_row" },
+                    ) { index, item ->
+                        SettingsSegmentedItem(
+                            item = item,
+                            index = index,
+                            count = group.items.size,
+                            modifier = settingsContentModifier(animatePlacement),
                         )
                     }
                 }
             }
 
-            if (visibleGroups.isEmpty()) {
-                item(key = "empty_settings_search", contentType = "settings_empty") {
-                    Text(
-                        text = stringResource(R.string.nekodeck_no_settings_results),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.settingsWidth()
-                            .padding(
-                                top = SettingsDimensions.SectionSpacing,
-                                start = SettingsDimensions.RowHorizontalPadding,
-                                end = SettingsDimensions.RowHorizontalPadding,
-                            )
-                            .semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
-            }
-            visibleGroups.forEachIndexed { groupIndex, group ->
-                item(key = "section_${group.key}", contentType = "settings_section") {
-                    SettingsSectionLabel(
-                        text = group.title,
-                        modifier = settingsContentModifier(animatePlacement),
-                        badge = if (groupIndex == 0 && !isSearching) "NekoDeck ${BuildConfig.VERSION_NAME}" else null,
-                    )
-                }
-                itemsIndexed(
-                    items = group.items,
-                    key = { _, item -> item.key },
-                    contentType = { _, _ -> "settings_row" },
-                ) { index, item ->
-                    SettingsSegmentedItem(
-                        item = item,
-                        index = index,
-                        count = group.items.size,
-                        modifier = settingsContentModifier(animatePlacement),
-                    )
-                }
-            }
+            SettingsSearchPill(
+                query = query,
+                onQueryChange = {
+                    query = it
+                    searchCollapsed = false
+                },
+                collapsed = searchCollapsed && !isSearching,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .imePadding()
+                    .padding(SettingsDimensions.SearchPillMargin)
+                    .settingsWidth(),
+            )
         }
     }
 }
 
 @Composable
-private fun SettingsSearch(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun SettingsSearchPill(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    collapsed: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
-    val clearAction: (@Composable () -> Unit)? = if (query.isEmpty()) null else {
-        {
-            IconButton(onClick = { onQueryChange("") }) {
-                Icon(painterResource(R.drawable.close), stringResource(R.string.nekodeck_clear_search))
+    val animationsDisabled = LocalAnimationsDisabled.current
+    val spec = if (animationsDisabled) snap() else tween<Float>(durationMillis = 300, easing = SearchPillEasing)
+    val scale by animateFloatAsState(if (collapsed) 0.94f else 1f, spec, label = "searchPillScale")
+    val alpha by animateFloatAsState(if (collapsed) 0.7f else 1f, spec, label = "searchPillAlpha")
+
+    Surface(
+        modifier = modifier
+            .height(SettingsDimensions.SearchPillHeight)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha
+            },
+        shape = CircleShape,
+        color = colors.surfaceContainerHigh.copy(alpha = 0.94f),
+        shadowElevation = SettingsDimensions.SearchPillElevation,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(start = 20.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.search),
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
+            Box(
+                modifier = Modifier.weight(1f).padding(start = 12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.nekodeck_search_settings),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                    cursorBrush = SolidColor(colors.onSurface),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(
+                        painter = painterResource(R.drawable.close),
+                        contentDescription = stringResource(R.string.nekodeck_clear_search),
+                        tint = colors.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = modifier,
-        placeholder = { Text(stringResource(R.string.nekodeck_search_settings)) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-        shape = RoundedCornerShape(SettingsDimensions.SearchCornerRadius),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = colors.surfaceContainerHigh,
-            unfocusedContainerColor = colors.surfaceContainer,
-            unfocusedBorderColor = Color.Transparent,
-            focusedBorderColor = colors.primary.copy(alpha = 0.45f),
-        ),
-        leadingIcon = {
-            Icon(
-                painterResource(R.drawable.search),
-                contentDescription = null,
-                tint = colors.onSurfaceVariant,
-            )
-        },
-        trailingIcon = clearAction,
-    )
 }
 
 private fun Modifier.settingsWidth(): Modifier = widthIn(max = PreferenceContentMaxWidth).fillMaxWidth()

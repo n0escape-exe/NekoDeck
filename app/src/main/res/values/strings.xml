@@ -1178,6 +1178,7 @@
     <string name="nekodeck_search_settings">Find a settings category</string>
     <string name="nekodeck_no_settings_results">No settings categories found</string>
     <string name="nekodeck_clear_search">Clear search</string>
+    <string name="nekodeck_settings_hero_summary">v%1$s · Android %2$s</string>
     <string name="nekodeck_appearance_presets">Appearance presets</string>
     <string name="nekodeck_home_title">Listen now</string>
     <string name="nekodeck_search_music">Search songs, albums, and artists</string>

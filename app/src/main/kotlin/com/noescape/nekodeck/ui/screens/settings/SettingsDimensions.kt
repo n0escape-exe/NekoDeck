@@ -13,7 +13,16 @@ object SettingsDimensions {
     val BannerCardCornerRadius = 24.dp
     val GroupOuterCornerRadius = 24.dp
     val GroupInnerCornerRadius = 0.dp
-    val SearchCornerRadius = 28.dp
+    val HeroCornerRadius = 32.dp
+    val HeroMinHeight = 128.dp
+    val HeroPadding = 20.dp
+    val HeroBadgeSize = 72.dp
+    val HeroLogoSize = 40.dp
+    val HeroChevronSize = 40.dp
+
+    val SearchPillHeight = 56.dp
+    val SearchPillMargin = 16.dp
+    val SearchPillElevation = 4.dp
 
     val ScreenHorizontalPadding = 20.dp
     val ScreenBottomPadding = 36.dp
