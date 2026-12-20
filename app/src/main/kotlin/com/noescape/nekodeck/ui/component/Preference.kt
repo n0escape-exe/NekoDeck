@@ -92,13 +92,11 @@ internal val PreferenceContentMaxWidth = 640.dp
 internal val PreferenceIconShape = RoundedCornerShape(8.dp)
 
 private val LocalPreferenceInGroup = compositionLocalOf { false }
-private val PreferenceGroupHorizontalPadding = 16.dp
-private val PreferenceGroupOuterRadius = 22.dp
-private val PreferenceGroupInnerRadius = 4.dp
-private val PreferenceGroupItemGap = 1.dp
-private val PreferenceEntryMinHeight = 58.dp
+private val PreferenceGroupHorizontalPadding = 20.dp
+private val PreferenceGroupOuterRadius = 24.dp
+private val PreferenceEntryMinHeight = 56.dp
 private val PreferenceEntryHorizontalPadding = 16.dp
-private val PreferenceEntryVerticalPadding = 11.dp
+private val PreferenceEntryVerticalPadding = 12.dp
 
 @Composable
 fun PreferenceEntry(
@@ -159,12 +157,12 @@ private fun PreferenceEntrySurface(
             Box(
                 modifier =
                     Modifier
-                        .size(32.dp)
+                        .size(30.dp)
                         .clip(PreferenceIconShape)
-                        .background(colors.primary),
+                        .background(colors.primaryContainer.copy(alpha = 0.68f)),
                 contentAlignment = Alignment.Center,
             ) {
-                CompositionLocalProvider(LocalContentColor provides colors.onPrimary, content = icon)
+                CompositionLocalProvider(LocalContentColor provides colors.primary, content = icon)
             }
         }
 
@@ -1188,54 +1186,43 @@ fun PreferenceGroup(
 
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val cardColor = if (isDark) colors.surfaceContainer else colors.surfaceContainerLow
+    val cardColor = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
+    val groupShape = remember { RoundedCornerShape(PreferenceGroupOuterRadius) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
-            modifier = Modifier
-                .widthIn(max = PreferenceContentMaxWidth)
-                .fillMaxWidth()
-                .padding(horizontal = PreferenceGroupHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(PreferenceGroupItemGap),
+            modifier =
+                Modifier
+                    .widthIn(max = PreferenceContentMaxWidth)
+                    .fillMaxWidth()
+                    .padding(horizontal = PreferenceGroupHorizontalPadding),
         ) {
             if (title != null) {
-                PreferenceGroupTitle(title, modifier = Modifier.padding(bottom = 2.dp))
+                PreferenceGroupTitle(title)
             }
-            scope.items.forEachIndexed { index, itemContent ->
-                val shape =
-                    remember(index, itemCount) {
-                        when {
-                            itemCount <= 1 -> RoundedCornerShape(PreferenceGroupOuterRadius)
-                            index == 0 ->
-                                RoundedCornerShape(
-                                    topStart = PreferenceGroupOuterRadius,
-                                    topEnd = PreferenceGroupOuterRadius,
-                                    bottomStart = PreferenceGroupInnerRadius,
-                                    bottomEnd = PreferenceGroupInnerRadius,
-                                )
-                            index == itemCount - 1 ->
-                                RoundedCornerShape(
-                                    topStart = PreferenceGroupInnerRadius,
-                                    topEnd = PreferenceGroupInnerRadius,
-                                    bottomStart = PreferenceGroupOuterRadius,
-                                    bottomEnd = PreferenceGroupOuterRadius,
-                                )
-                            else -> RoundedCornerShape(PreferenceGroupInnerRadius)
+            Surface(
+                shape = groupShape,
+                color = cardColor,
+                tonalElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    scope.items.forEachIndexed { index, itemContent ->
+                        CompositionLocalProvider(
+                            LocalPreferenceInGroup provides true,
+                            content = itemContent,
+                        )
+                        if (index < itemCount - 1) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 60.dp),
+                                thickness = 0.5.dp,
+                                color = colors.outlineVariant.copy(alpha = if (isDark) 0.42f else 0.55f),
+                            )
                         }
                     }
-                Surface(
-                    shape = shape,
-                    color = cardColor,
-                    tonalElevation = 0.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    CompositionLocalProvider(
-                        LocalPreferenceInGroup provides true,
-                        content = itemContent,
-                    )
                 }
             }
         }
@@ -1250,10 +1237,10 @@ fun PreferenceGroupTitle(
     Text(
         text = title.uppercase(),
         style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.8.sp,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 6.dp)
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.6.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)
             .semantics { heading() },
     )
 }

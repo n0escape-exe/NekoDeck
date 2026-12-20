@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -221,16 +222,12 @@ internal fun SettingsSegmentedItem(
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val shape = segmentedGroupShape(index, count)
-    val badgeBg = item.accentColor
 
     Box(
         modifier =
             modifier
-                .padding(
-                    horizontal = SettingsDimensions.ScreenHorizontalPadding,
-                    vertical = if (index < count - 1) 0.5.dp else 0.dp,
-                ).padding(top = if (index > 0) 0.5.dp else 0.dp)
-                .pressScale(0.985f),
+                .padding(horizontal = SettingsDimensions.ScreenHorizontalPadding)
+                .pressScale(0.988f),
     ) {
         Surface(
             shape = shape,
@@ -238,68 +235,77 @@ internal fun SettingsSegmentedItem(
             tonalElevation = 0.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(shape)
-                        .clickable(role = Role.Button, onClick = item.onClick)
-                        .heightIn(min = 58.dp)
-                        .padding(
-                            horizontal = SettingsDimensions.RowHorizontalPadding,
-                            vertical = 11.dp,
-                        ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Box(
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier =
                         Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(badgeBg),
-                    contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .clickable(role = Role.Button, onClick = item.onClick)
+                            .heightIn(min = SettingsDimensions.RowMinHeight)
+                            .padding(
+                                horizontal = SettingsDimensions.RowHorizontalPadding,
+                                vertical = SettingsDimensions.RowVerticalPadding,
+                            ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    if (item.showUpdateIndicator) {
-                        BadgedBox(badge = { Badge(containerColor = colors.error) }) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(SettingsDimensions.RowIconSize)
+                                .clip(RoundedCornerShape(SettingsDimensions.RowIconCornerRadius))
+                                .background(item.accentColor),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (item.showUpdateIndicator) {
+                            BadgedBox(badge = { Badge(containerColor = colors.error) }) {
+                                SettingsRowIcon(item)
+                            }
+                        } else {
                             SettingsRowIcon(item)
                         }
-                    } else {
-                        SettingsRowIcon(item)
                     }
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = item.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    item.badge?.let { badge ->
-                        Surface(
-                            shape = CircleShape,
-                            color = colors.primary.copy(alpha = 0.14f),
-                            modifier = Modifier.padding(top = 3.dp),
-                        ) {
-                            Text(
-                                text = badge,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.primary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = item.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        item.badge?.let { badge ->
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.primary.copy(alpha = 0.14f),
+                                modifier = Modifier.padding(top = 3.dp),
+                            ) {
+                                Text(
+                                    text = badge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
                         }
                     }
+                    Chevron(colors.onSurfaceVariant.copy(alpha = 0.48f))
                 }
-                Chevron(colors.onSurfaceVariant.copy(alpha = 0.65f))
+                if (index < count - 1) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = SettingsDimensions.RowDividerLeadingInset),
+                        thickness = 0.5.dp,
+                        color = colors.outlineVariant.copy(alpha = if (isDark) 0.42f else 0.55f),
+                    )
+                }
             }
         }
     }
@@ -311,7 +317,7 @@ private fun SettingsRowIcon(item: SettingsItem) {
         painter = item.icon,
         contentDescription = null,
         tint = Color.White,
-        modifier = Modifier.size(18.dp),
+        modifier = Modifier.size(SettingsDimensions.RowIconInnerSize),
     )
 }
 

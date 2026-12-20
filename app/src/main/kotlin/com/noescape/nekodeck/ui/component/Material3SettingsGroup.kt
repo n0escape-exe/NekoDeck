@@ -19,7 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.font.FontWeight
@@ -27,30 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.noescape.nekodeck.ui.theme.NekoMotion
 
-private val GroupOuterRadius = 22.dp
-private val GroupInnerRadius = 4.dp
-private val GroupItemGap = 1.dp
+private val GroupOuterRadius = 24.dp
 private val IconBadgeCornerRadius = 8.dp
-
-private fun expressiveGroupItemShape(index: Int, count: Int): Shape =
-    when {
-        count <= 1 -> RoundedCornerShape(GroupOuterRadius)
-        index == 0 ->
-            RoundedCornerShape(
-                topStart = GroupOuterRadius,
-                topEnd = GroupOuterRadius,
-                bottomStart = GroupInnerRadius,
-                bottomEnd = GroupInnerRadius,
-            )
-        index == count - 1 ->
-            RoundedCornerShape(
-                topStart = GroupInnerRadius,
-                topEnd = GroupInnerRadius,
-                bottomStart = GroupOuterRadius,
-                bottomEnd = GroupOuterRadius,
-            )
-        else -> RoundedCornerShape(GroupInnerRadius)
-    }
 
 @Composable
 fun Material3SettingsGroup(
@@ -59,6 +37,7 @@ fun Material3SettingsGroup(
 ) {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
+    val groupShape = remember { RoundedCornerShape(GroupOuterRadius) }
 
     Column(
         modifier = Modifier.fillMaxWidth().animateContentSize(NekoMotion.smoothSpring()),
@@ -67,24 +46,27 @@ fun Material3SettingsGroup(
             Text(
                 text = it.uppercase(),
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.primary,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp,
+                color = colors.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.6.sp,
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp, top = 12.dp),
             )
         }
 
-        Column(
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(GroupItemGap),
+            shape = groupShape,
+            color = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest,
+            tonalElevation = 0.dp,
         ) {
-            items.forEachIndexed { index, item ->
-                val shape = remember(index, items.size) { expressiveGroupItemShape(index, items.size) }
-                Material3SettingsItemRow(
-                    item = item,
-                    shape = shape,
-                    containerColor = if (isDark) colors.surfaceContainer else colors.surfaceContainerLow,
-                )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                items.forEachIndexed { index, item ->
+                    Material3SettingsItemRow(
+                        item = item,
+                        showDivider = index < items.size - 1,
+                        dividerAlpha = if (isDark) 0.42f else 0.55f,
+                    )
+                }
             }
         }
     }
@@ -93,52 +75,42 @@ fun Material3SettingsGroup(
 @Composable
 private fun Material3SettingsItemRow(
     item: Material3SettingsItem,
-    shape: Shape,
-    containerColor: androidx.compose.ui.graphics.Color,
+    showDivider: Boolean,
+    dividerAlpha: Float,
 ) {
     val colors = MaterialTheme.colorScheme
     val iconShape = remember { RoundedCornerShape(IconBadgeCornerRadius) }
 
-    Surface(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .then(if (item.onClick != null) Modifier.pressScale(0.985f) else Modifier),
-        shape = shape,
-        color = containerColor,
-        tonalElevation = 0.dp,
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clip(shape)
-                    .then(if (item.onClick != null) Modifier.focusable() else Modifier)
+                    .then(if (item.onClick != null) Modifier.pressScale(0.988f).focusable() else Modifier)
                     .clickable(
                         enabled = item.onClick != null,
                         onClick = { item.onClick?.invoke() },
-                    ).padding(horizontal = 16.dp, vertical = 14.dp),
+                    ).heightIn(min = 56.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             item.icon?.let { icon ->
                 Box(
                     modifier =
                         Modifier
-                            .size(32.dp)
+                            .size(30.dp)
                             .clip(iconShape)
-                            .background(colors.primary),
+                            .background(colors.primaryContainer.copy(alpha = if (item.isHighlighted) 0.90f else 0.68f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val iconTint = colors.onPrimary
+                    val iconTint = colors.primary
                     if (item.showBadge) {
-                        BadgedBox(
-                            badge = { Badge(containerColor = colors.error) },
-                        ) {
+                        BadgedBox(badge = { Badge(containerColor = colors.error) }) {
                             Icon(
                                 painter = icon,
                                 contentDescription = null,
                                 tint = iconTint,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(17.dp),
                             )
                         }
                     } else {
@@ -146,7 +118,7 @@ private fun Material3SettingsItemRow(
                             painter = icon,
                             contentDescription = null,
                             tint = iconTint,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(17.dp),
                         )
                     }
                 }
@@ -167,12 +139,16 @@ private fun Material3SettingsItemRow(
                 trailing()
             }
         }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = if (item.icon != null) 60.dp else 16.dp),
+                thickness = 0.5.dp,
+                color = colors.outlineVariant.copy(alpha = dividerAlpha),
+            )
+        }
     }
 }
 
-/**
- * Data class for Material 3 settings item
- */
 data class Material3SettingsItem(
     val icon: Painter? = null,
     val title: @Composable () -> Unit,

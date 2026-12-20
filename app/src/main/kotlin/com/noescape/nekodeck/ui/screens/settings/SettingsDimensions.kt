@@ -12,25 +12,26 @@ import androidx.compose.ui.unit.dp
 object SettingsDimensions {
     val BannerCardCornerRadius = 24.dp
     val GroupOuterCornerRadius = 24.dp
-    val GroupInnerCornerRadius = 6.dp
+    val GroupInnerCornerRadius = 0.dp
     val SearchCornerRadius = 28.dp
 
-    val ScreenHorizontalPadding = 16.dp
+    val ScreenHorizontalPadding = 20.dp
     val ScreenBottomPadding = 36.dp
     val QuickAccessGap = 12.dp
-    val SectionSpacing = 22.dp
-    val SegmentedItemGap = 2.5.dp
-    val RowMinHeight = 68.dp
-    val RowVerticalPadding = 14.dp
+    val SectionSpacing = 20.dp
+    val SegmentedItemGap = 0.dp
+    val RowMinHeight = 56.dp
+    val RowVerticalPadding = 12.dp
     val RowHorizontalPadding = 16.dp
 
-    val RowIconSize = 40.dp
-    val RowIconInnerSize = 20.dp
-    val RowIconCornerRadius = 13.dp
-    val BannerIconSize = 40.dp
-    val BannerIconInnerSize = 20.dp
-    val ChevronSize = 18.dp
+    val RowIconSize = 30.dp
+    val RowIconInnerSize = 17.dp
+    val RowIconCornerRadius = 8.dp
+    val RowDividerLeadingInset = 60.dp
+    val BannerIconSize = 32.dp
+    val BannerIconInnerSize = 18.dp
+    val ChevronSize = 16.dp
 
     val SectionHeaderBottomPadding = 8.dp
-    val SectionHeaderHorizontalPadding = 24.dp
+    val SectionHeaderHorizontalPadding = 36.dp
 }
