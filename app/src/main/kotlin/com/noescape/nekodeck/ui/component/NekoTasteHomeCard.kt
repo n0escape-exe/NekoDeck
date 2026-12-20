@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -49,9 +50,9 @@ import com.noescape.nekodeck.playback.queues.YouTubeQueue
 import com.noescape.nekodeck.ui.theme.withTabularNumbers
 import com.noescape.nekodeck.viewmodels.NekoTasteViewModel
 
-private val TasteHomeCardShape = NekoDeckContinuousShape(26.dp)
-private val TasteHomePillShape = NekoDeckContinuousShape(14.dp)
-private val TasteHomeThumbShape = NekoDeckContinuousShape(12.dp)
+private val TasteHomeCardShape = NekoDeckContinuousShape(28.dp)
+private val TasteHomePillShape = NekoDeckContinuousShape(50)
+private val TasteHomeThumbShape = NekoDeckContinuousShape(14.dp)
 
 @Composable
 fun NekoTasteHomeCard(
@@ -75,13 +76,34 @@ fun NekoTasteHomeCard(
 
     if (!snapshot.isReady && !snapshot.isTraining) return
 
+    val bannerBrush =
+        Brush.linearGradient(
+            colors =
+                if (isDark) {
+                    listOf(
+                        colors.primaryContainer.copy(alpha = 0.34f),
+                        colors.surfaceContainerHigh.copy(alpha = 0.88f),
+                        colors.secondaryContainer.copy(alpha = 0.24f),
+                    )
+                } else {
+                    listOf(
+                        colors.primaryContainer.copy(alpha = 0.56f),
+                        colors.surfaceContainerLowest.copy(alpha = 0.96f),
+                        colors.secondaryContainer.copy(alpha = 0.36f),
+                    )
+                },
+        )
+
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 6.dp)
-                .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .clip(TasteHomeCardShape)
+                .background(bannerBrush, TasteHomeCardShape)
+                .nekodeckGlassRim(shape = TasteHomeCardShape, width = 0.9.dp, intensity = if (isDark) 0.72f else 0.90f)
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -138,8 +160,9 @@ fun NekoTasteHomeCard(
                     Row(
                         modifier =
                             Modifier
+                                .pressScale(0.94f)
                                 .clip(TasteHomePillShape)
-                                .background(colors.primaryContainer.copy(alpha = 0.68f))
+                                .background(colors.primaryContainer.copy(alpha = if (isDark) 0.76f else 0.84f))
                                 .clickable {
                                     viewModel.launchSmartFlow(
                                         mode = mode,
