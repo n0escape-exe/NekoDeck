@@ -769,7 +769,7 @@ fun PlayerTopActions(
             }
         }
 
-        PlayerDesignStyle.V7, PlayerDesignStyle.V8, PlayerDesignStyle.V9, PlayerDesignStyle.V10 -> {
+        PlayerDesignStyle.V7, PlayerDesignStyle.V8, PlayerDesignStyle.V9, PlayerDesignStyle.V10, PlayerDesignStyle.V11 -> {
             Unit
         }
     }
@@ -1854,7 +1854,7 @@ fun PlayerPlaybackControls(
             }
         }
 
-        PlayerDesignStyle.V7, PlayerDesignStyle.V8, PlayerDesignStyle.V9, PlayerDesignStyle.V10 -> {
+        PlayerDesignStyle.V7, PlayerDesignStyle.V8, PlayerDesignStyle.V9, PlayerDesignStyle.V10, PlayerDesignStyle.V11 -> {
             Unit
         }
     }
@@ -2741,12 +2741,12 @@ private fun V8Artwork(
     val reducedMotion = LocalAnimationsDisabled.current
     val coverScale by animateFloatAsState(
         targetValue = if (isPlaying || !isSheetExpanded()) 1f else 0.88f,
-        animationSpec = if (reducedMotion) snap() else com.noescape.nekodeck.ui.theme.SonoraMotion.coverSpring(),
+        animationSpec = if (reducedMotion) snap() else com.noescape.nekodeck.ui.theme.NekoMotion.coverSpring(),
         label = "v8CoverScale",
     )
     val shadowElevation by animateDpAsState(
         targetValue = if (isPlaying) 20.dp else 10.dp,
-        animationSpec = if (reducedMotion) snap() else com.noescape.nekodeck.ui.theme.SonoraMotion.coverSpring(),
+        animationSpec = if (reducedMotion) snap() else com.noescape.nekodeck.ui.theme.NekoMotion.coverSpring(),
         label = "v8CoverShadow",
     )
     Box(modifier = Modifier.size(size).then(boundsModifier)) {
@@ -3383,7 +3383,7 @@ private fun V8FlatSlider(
     val animationsDisabled = LocalAnimationsDisabled.current
     val animatedTrackHeight by animateDpAsState(
         targetValue = if (isDragged) draggedTrackHeight else trackHeight,
-        animationSpec = if (animationsDisabled) snap() else com.noescape.nekodeck.ui.theme.SonoraMotion.buttonSpring(),
+        animationSpec = if (animationsDisabled) snap() else com.noescape.nekodeck.ui.theme.NekoMotion.buttonSpring(),
         label = "v8SeekTrackHeight",
     )
     val safeEnd = valueRange.endInclusive.coerceAtLeast(valueRange.start + 1f)
