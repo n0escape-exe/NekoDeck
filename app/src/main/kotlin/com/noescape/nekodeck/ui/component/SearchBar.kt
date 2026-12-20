@@ -88,7 +88,7 @@ import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.util.lerp
 import com.noescape.nekodeck.LocalAnimationsDisabled
 import com.noescape.nekodeck.constants.AppBarHeight
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import kotlin.math.max
 
 @ExperimentalMaterial3Api
@@ -119,7 +119,7 @@ fun TopSearch(
     val motionDisabled = LocalAnimationsDisabled.current
     val animationProgress by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
-        animationSpec = if (motionDisabled) snap() else SonoraMotion.navigationSpring(),
+        animationSpec = if (motionDisabled) snap() else NekoMotion.navigationSpring(),
         label = "SearchBarAnimation",
     )
 

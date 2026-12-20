@@ -48,7 +48,7 @@ import com.noescape.nekodeck.LocalAnimationsDisabled
 import com.noescape.nekodeck.ui.theme.LocalContourGlowEnabled
 import com.noescape.nekodeck.ui.theme.LocalDevicePerformanceTier
 import com.noescape.nekodeck.ui.theme.LocalPowerSaveMode
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import com.noescape.nekodeck.ui.theme.shouldAnimateContourGlow
 import kotlinx.coroutines.launch
 
@@ -223,7 +223,7 @@ fun Modifier.contourGlow(
                     infiniteRepeatable(
                         animation =
                             tween(
-                                durationMillis = SonoraMotion.ContourShimmerDurationMs,
+                                durationMillis = NekoMotion.ContourShimmerDurationMs,
                                 easing = LinearEasing,
                             ),
                         repeatMode = RepeatMode.Restart,
@@ -250,7 +250,7 @@ fun Modifier.contourGlow(
                             touchOffset = downChange.position
                             touchScope.launch {
                                 touchAlpha.snapTo(1f)
-                                touchAlpha.animateTo(0f, animationSpec = SonoraMotion.glowSpring())
+                                touchAlpha.animateTo(0f, animationSpec = NekoMotion.glowSpring())
                             }
                         }
                     }

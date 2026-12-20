@@ -13,7 +13,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
@@ -95,7 +95,7 @@ internal fun rememberLyricsFollow(
             val distance = line.offset + line.size / 2f - center
             if (abs(distance) >= 1f) {
                 if (canAnimate) {
-                    listState.animateScrollBy(distance, SonoraMotion.settleSpring())
+                    listState.animateScrollBy(distance, NekoMotion.settleSpring())
                 } else {
                     // A negative scroll offset moves the item toward the bottom of the viewport.
                     listState.scrollToItem(activeIndex, (line.size / 2f - center).toInt())

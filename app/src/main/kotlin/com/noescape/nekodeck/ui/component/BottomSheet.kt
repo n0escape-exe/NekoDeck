@@ -76,7 +76,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.noescape.nekodeck.LocalAnimationsDisabled
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import com.noescape.nekodeck.constants.BottomSheetAnimationSpec
 import com.noescape.nekodeck.constants.BottomSheetSoftAnimationSpec
 import com.noescape.nekodeck.constants.MiniPlayerHeight
@@ -418,9 +418,9 @@ const val EXPANDED_ANCHOR = 2
 const val COLLAPSED_ANCHOR = 1
 const val DISMISSED_ANCHOR = 0
 
-private val PlayerOpenSpring = SonoraMotion.sharedElementSpring<Dp>()
-private val PlayerCloseSpring = SonoraMotion.settleSpring<Dp>()
-private val PlayerDockSpring = SonoraMotion.navigationSpring<Dp>()
+private val PlayerOpenSpring = NekoMotion.sharedElementSpring<Dp>()
+private val PlayerCloseSpring = NekoMotion.settleSpring<Dp>()
+private val PlayerDockSpring = NekoMotion.navigationSpring<Dp>()
 
 internal fun sheetReleaseAnchor(
     value: Float,

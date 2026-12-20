@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import com.noescape.nekodeck.LocalAnimationsDisabled
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val PressDelayMillis = 70L
@@ -30,7 +30,7 @@ fun Modifier.pressScale(pressedScale: Float = 0.96f): Modifier {
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = if (pressed) SonoraMotion.navigationSpring() else SonoraMotion.sharedElementSpring(),
+        animationSpec = if (pressed) NekoMotion.navigationSpring() else NekoMotion.sharedElementSpring(),
         label = "pressScale",
     )
     return this

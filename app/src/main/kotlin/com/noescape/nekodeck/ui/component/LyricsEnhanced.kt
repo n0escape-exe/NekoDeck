@@ -117,7 +117,7 @@ import com.noescape.nekodeck.lyrics.toLyricsEntries
 import com.noescape.nekodeck.ui.component.shimmer.ShimmerHost
 import com.noescape.nekodeck.ui.component.shimmer.TextPlaceholder
 import com.noescape.nekodeck.ui.theme.LocalVisualEffects
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import com.noescape.nekodeck.ui.theme.VisualEffects
 import com.noescape.nekodeck.ui.theme.rememberArchiveTuneLyricsFontFamily
 import com.noescape.nekodeck.utils.rememberEnumPreference
@@ -529,7 +529,7 @@ fun LyricsEnhanced(
                                 bottomFade = LyricsFade.Fixed(if (refractiveEffects) 44.dp else 0.dp),
                                 keepAliveZone = if (refractiveEffects) 72.dp else 24.dp,
                                 itemSpacing = ((preferences?.lineSpacing ?: 1.3f) * 12).dp,
-                                scrollAnimationSpec = if (reduceMotion) snap() else SonoraMotion.settleSpring(),
+                                scrollAnimationSpec = if (reduceMotion) snap() else NekoMotion.settleSpring(),
                                 scrollChain = if (refractiveEffects) EnhancedLyricsScrollChain else null,
                                 modifier = Modifier.fillMaxSize(),
                             )

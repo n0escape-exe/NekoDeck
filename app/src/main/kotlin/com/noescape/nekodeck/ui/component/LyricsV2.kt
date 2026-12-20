@@ -113,7 +113,7 @@ import com.noescape.nekodeck.lyrics.toLyricsEntries
 import com.noescape.nekodeck.ui.component.shimmer.ShimmerHost
 import com.noescape.nekodeck.ui.component.shimmer.TextPlaceholder
 import com.noescape.nekodeck.ui.theme.LocalVisualEffects
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import com.noescape.nekodeck.ui.theme.VisualEffects
 import com.noescape.nekodeck.ui.theme.rememberArchiveTuneLyricsFontFamily
 import com.noescape.nekodeck.ui.utils.smoothFadingEdge
@@ -404,7 +404,7 @@ fun LyricsV2(
                     }
                     val instrAlpha by animateFloatAsState(
                         targetValue = lyricLineAlpha(index, currentLineIndex, isSynced, isManualScrolling),
-                        animationSpec = if (motionDisabled) snap() else SonoraMotion.settleSpring(),
+                        animationSpec = if (motionDisabled) snap() else NekoMotion.settleSpring(),
                         label = "v2InstrumentalAlpha",
                     )
                     Box(
@@ -466,14 +466,14 @@ fun LyricsV2(
                     animationSpec =
                         when {
                             motionDisabled -> snap()
-                            lineBounce > 0f && isActive -> SonoraMotion.buttonSpring()
-                            else -> SonoraMotion.settleSpring()
+                            lineBounce > 0f && isActive -> NekoMotion.buttonSpring()
+                            else -> NekoMotion.settleSpring()
                         },
                     label = "lyricLineFocus",
                 )
                 val animatedLineAlpha by animateFloatAsState(
                     targetValue = lyricLineAlpha(index, currentLineIndex, isSynced, isManualScrolling),
-                    animationSpec = if (motionDisabled) snap() else SonoraMotion.settleSpring(),
+                    animationSpec = if (motionDisabled) snap() else NekoMotion.settleSpring(),
                     label = "v2LineAlpha",
                 )
                 val lineTransformOrigin =
