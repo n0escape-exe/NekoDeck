@@ -44,12 +44,11 @@ fun Material3SettingsGroup(
     ) {
         title?.let {
             Text(
-                text = it.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant,
+                text = it,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.onSurface,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.6.sp,
-                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp, top = 12.dp),
+                modifier = Modifier.padding(start = 10.dp, bottom = 10.dp, top = 14.dp),
             )
         }
 
@@ -96,21 +95,17 @@ private fun Material3SettingsItemRow(
         ) {
             item.icon?.let { icon ->
                 Box(
-                    modifier =
-                        Modifier
-                            .size(30.dp)
-                            .clip(iconShape)
-                            .background(colors.primaryContainer.copy(alpha = if (item.isHighlighted) 0.90f else 0.68f)),
+                    modifier = Modifier.size(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val iconTint = colors.primary
+                    val iconTint = colors.onSurface.copy(alpha = 0.88f)
                     if (item.showBadge) {
                         BadgedBox(badge = { Badge(containerColor = colors.error) }) {
                             Icon(
                                 painter = icon,
                                 contentDescription = null,
                                 tint = iconTint,
-                                modifier = Modifier.size(17.dp),
+                                modifier = Modifier.size(21.dp),
                             )
                         }
                     } else {
@@ -118,12 +113,12 @@ private fun Material3SettingsItemRow(
                             painter = icon,
                             contentDescription = null,
                             tint = iconTint,
-                            modifier = Modifier.size(17.dp),
+                            modifier = Modifier.size(21.dp),
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(14.dp))
+                Spacer(modifier = Modifier.width(16.dp))
             }
 
             Column(modifier = Modifier.weight(1f)) {
@@ -141,9 +136,8 @@ private fun Material3SettingsItemRow(
         }
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = if (item.icon != null) 60.dp else 16.dp),
                 thickness = 0.5.dp,
-                color = colors.outlineVariant.copy(alpha = dividerAlpha),
+                color = colors.outlineVariant.copy(alpha = dividerAlpha * 0.68f),
             )
         }
     }

@@ -169,17 +169,24 @@ private fun SettingsPage(
                     title = {
                         Text(
                             text = stringResource(R.string.settings),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Bold,
                             modifier = Modifier.semantics { heading() },
                         )
                     },
                     navigationIcon = {
-                        NavigationIconButton(onClick = onBack, onLongClick = onBackToMain) {
-                            Icon(
-                                painter = painterResource(R.drawable.arrow_back),
-                                contentDescription = stringResource(R.string.back_button_desc),
-                            )
+                        Box(
+                            modifier =
+                                Modifier
+                                    .padding(start = 12.dp)
+                                    .background(colors.surfaceContainerHigh, androidx.compose.foundation.shape.CircleShape),
+                        ) {
+                            NavigationIconButton(onClick = onBack, onLongClick = onBackToMain) {
+                                Icon(
+                                    painter = painterResource(R.drawable.arrow_back),
+                                    contentDescription = stringResource(R.string.back_button_desc),
+                                )
+                            }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface),
@@ -255,9 +262,13 @@ private fun SettingsPage(
                     )
                 }
             }
-            visibleGroups.forEach { group ->
+            visibleGroups.forEachIndexed { groupIndex, group ->
                 item(key = "section_${group.key}", contentType = "settings_section") {
-                    SettingsSectionLabel(group.title, settingsContentModifier(animatePlacement))
+                    SettingsSectionLabel(
+                        text = group.title,
+                        modifier = settingsContentModifier(animatePlacement),
+                        badge = if (groupIndex == 0 && !isSearching) "NekoDeck ${BuildConfig.VERSION_NAME}" else null,
+                    )
                 }
                 itemsIndexed(
                     items = group.items,

@@ -194,22 +194,46 @@ private fun BannerIconBadge(icon: Int, container: Color, tint: Color) {
 }
 
 @Composable
-internal fun SettingsSectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.8.sp,
-        color = MaterialTheme.colorScheme.primary,
+internal fun SettingsSectionLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+    badge: String? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
         modifier =
             modifier
+                .fillMaxWidth()
                 .padding(
-                    start = SettingsDimensions.SectionHeaderHorizontalPadding,
-                    end = SettingsDimensions.SectionHeaderHorizontalPadding,
+                    start = SettingsDimensions.ScreenHorizontalPadding + 10.dp,
+                    end = SettingsDimensions.ScreenHorizontalPadding + 4.dp,
                     top = SettingsDimensions.SectionSpacing,
-                    bottom = SettingsDimensions.SectionHeaderBottomPadding,
-                ).semantics { heading() },
-    )
+                    bottom = 10.dp,
+                ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.onSurface,
+            modifier = Modifier.semantics { heading() },
+        )
+        if (!badge.isNullOrBlank()) {
+            Surface(
+                shape = CircleShape,
+                color = colors.surfaceContainerHigh,
+            ) {
+                Text(
+                    text = badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -244,18 +268,14 @@ internal fun SettingsSegmentedItem(
                             .clickable(role = Role.Button, onClick = item.onClick)
                             .heightIn(min = SettingsDimensions.RowMinHeight)
                             .padding(
-                                horizontal = SettingsDimensions.RowHorizontalPadding,
-                                vertical = SettingsDimensions.RowVerticalPadding,
+                                horizontal = 18.dp,
+                                vertical = 14.dp,
                             ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Box(
-                        modifier =
-                            Modifier
-                                .size(SettingsDimensions.RowIconSize)
-                                .clip(RoundedCornerShape(SettingsDimensions.RowIconCornerRadius))
-                                .background(item.accentColor),
+                        modifier = Modifier.size(24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (item.showUpdateIndicator) {
@@ -270,40 +290,40 @@ internal fun SettingsSegmentedItem(
                         Text(
                             text = item.title,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Normal,
+                            color = colors.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(
-                            text = item.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        item.badge?.let { badge ->
-                            Surface(
-                                shape = CircleShape,
-                                color = colors.primary.copy(alpha = 0.14f),
-                                modifier = Modifier.padding(top = 3.dp),
-                            ) {
-                                Text(
-                                    text = badge,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colors.primary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                )
-                            }
+                        if (item.subtitle.isNotBlank()) {
+                            Text(
+                                text = item.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
-                    Chevron(colors.onSurfaceVariant.copy(alpha = 0.48f))
+                    item.badge?.let { badge ->
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.surfaceContainerHighest,
+                        ) {
+                            Text(
+                                text = badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    Chevron(colors.onSurfaceVariant.copy(alpha = 0.52f))
                 }
                 if (index < count - 1) {
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = SettingsDimensions.RowDividerLeadingInset),
                         thickness = 0.5.dp,
-                        color = colors.outlineVariant.copy(alpha = if (isDark) 0.42f else 0.55f),
+                        color = colors.outlineVariant.copy(alpha = if (isDark) 0.28f else 0.45f),
                     )
                 }
             }
@@ -316,8 +336,8 @@ private fun SettingsRowIcon(item: SettingsItem) {
     Icon(
         painter = item.icon,
         contentDescription = null,
-        tint = Color.White,
-        modifier = Modifier.size(SettingsDimensions.RowIconInnerSize),
+        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+        modifier = Modifier.size(21.dp),
     )
 }
 

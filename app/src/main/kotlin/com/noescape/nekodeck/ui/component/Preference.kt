@@ -155,14 +155,10 @@ private fun PreferenceEntrySurface(
     ) {
         if (icon != null) {
             Box(
-                modifier =
-                    Modifier
-                        .size(30.dp)
-                        .clip(PreferenceIconShape)
-                        .background(colors.primaryContainer.copy(alpha = 0.68f)),
+                modifier = Modifier.size(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                CompositionLocalProvider(LocalContentColor provides colors.primary, content = icon)
+                CompositionLocalProvider(LocalContentColor provides colors.onSurface.copy(alpha = 0.88f), content = icon)
             }
         }
 
@@ -1217,9 +1213,8 @@ fun PreferenceGroup(
                         )
                         if (index < itemCount - 1) {
                             HorizontalDivider(
-                                modifier = Modifier.padding(start = 60.dp),
                                 thickness = 0.5.dp,
-                                color = colors.outlineVariant.copy(alpha = if (isDark) 0.42f else 0.55f),
+                                color = colors.outlineVariant.copy(alpha = if (isDark) 0.28f else 0.45f),
                             )
                         }
                     }
@@ -1235,12 +1230,11 @@ fun PreferenceGroupTitle(
     modifier: Modifier = Modifier,
 ) {
     Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.6.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.padding(start = 10.dp, end = 10.dp, top = 22.dp, bottom = 10.dp)
             .semantics { heading() },
     )
 }
