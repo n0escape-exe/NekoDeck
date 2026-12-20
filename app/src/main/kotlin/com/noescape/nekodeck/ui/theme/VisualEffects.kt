@@ -181,10 +181,9 @@ internal fun visualEffectsFor(
             } else {
                 when (tier) {
                     DevicePerformanceTier.LOW -> VisualEffects.Tonal
-                    // Balanced SoCs (e.g. Snapdragon 6 Gen 4) use lightweight Frosted live glass
-                    // so floating bars remain genuinely translucent & blurred at smooth frame rates.
-                    DevicePerformanceTier.BALANCED -> VisualEffects.Frosted
-                    DevicePerformanceTier.HIGH ->
+                    DevicePerformanceTier.BALANCED,
+                    DevicePerformanceTier.HIGH,
+                    ->
                         if (sdk >= Build.VERSION_CODES.TIRAMISU) {
                             VisualEffects.Refractive
                         } else {
