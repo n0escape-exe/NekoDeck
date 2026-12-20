@@ -89,16 +89,16 @@ import com.noescape.nekodeck.constants.HISTORY_DURATION_RANGE
 import kotlin.math.roundToInt
 
 internal val PreferenceContentMaxWidth = 640.dp
-internal val PreferenceIconShape = RoundedCornerShape(12.dp)
+internal val PreferenceIconShape = RoundedCornerShape(8.dp)
 
 private val LocalPreferenceInGroup = compositionLocalOf { false }
 private val PreferenceGroupHorizontalPadding = 16.dp
-private val PreferenceGroupOuterRadius = 24.dp
-private val PreferenceGroupInnerRadius = 6.dp
-private val PreferenceGroupItemGap = 2.5.dp
-private val PreferenceEntryMinHeight = 64.dp
+private val PreferenceGroupOuterRadius = 22.dp
+private val PreferenceGroupInnerRadius = 4.dp
+private val PreferenceGroupItemGap = 1.dp
+private val PreferenceEntryMinHeight = 58.dp
 private val PreferenceEntryHorizontalPadding = 16.dp
-private val PreferenceEntryVerticalPadding = 12.dp
+private val PreferenceEntryVerticalPadding = 11.dp
 
 @Composable
 fun PreferenceEntry(
@@ -159,12 +159,12 @@ private fun PreferenceEntrySurface(
             Box(
                 modifier =
                     Modifier
-                        .size(38.dp)
+                        .size(32.dp)
                         .clip(PreferenceIconShape)
-                        .background(colors.primaryContainer.copy(alpha = 0.52f)),
+                        .background(colors.primary),
                 contentAlignment = Alignment.Center,
             ) {
-                CompositionLocalProvider(LocalContentColor provides colors.primary, content = icon)
+                CompositionLocalProvider(LocalContentColor provides colors.onPrimary, content = icon)
             }
         }
 

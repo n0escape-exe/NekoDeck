@@ -27,10 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.noescape.nekodeck.ui.theme.NekoMotion
 
-private val GroupOuterRadius = 24.dp
-private val GroupInnerRadius = 6.dp
-private val GroupItemGap = 2.5.dp
-private val IconBadgeCornerRadius = 13.dp
+private val GroupOuterRadius = 22.dp
+private val GroupInnerRadius = 4.dp
+private val GroupItemGap = 1.dp
+private val IconBadgeCornerRadius = 8.dp
 
 private fun expressiveGroupItemShape(index: Int, count: Int): Shape =
     when {
@@ -124,17 +124,12 @@ private fun Material3SettingsItemRow(
                 Box(
                     modifier =
                         Modifier
-                            .size(40.dp)
+                            .size(32.dp)
                             .clip(iconShape)
-                            .background(
-                                colors.primaryContainer.copy(
-                                    alpha = if (item.isHighlighted) 0.85f else 0.56f,
-                                ),
-                            ),
+                            .background(colors.primary),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val iconTint =
-                        if (item.isHighlighted) colors.primary else colors.primary.copy(alpha = 0.92f)
+                    val iconTint = colors.onPrimary
                     if (item.showBadge) {
                         BadgedBox(
                             badge = { Badge(containerColor = colors.error) },
@@ -143,7 +138,7 @@ private fun Material3SettingsItemRow(
                                 painter = icon,
                                 contentDescription = null,
                                 tint = iconTint,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     } else {
@@ -151,7 +146,7 @@ private fun Material3SettingsItemRow(
                             painter = icon,
                             contentDescription = null,
                             tint = iconTint,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }

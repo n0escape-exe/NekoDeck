@@ -221,20 +221,20 @@ internal fun SettingsSegmentedItem(
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val shape = segmentedGroupShape(index, count)
-    val badgeBg = item.accentColor.copy(alpha = if (isDark) 0.18f else 0.13f)
+    val badgeBg = item.accentColor
 
     Box(
         modifier =
             modifier
                 .padding(
                     horizontal = SettingsDimensions.ScreenHorizontalPadding,
-                    vertical = if (index < count - 1) SettingsDimensions.SegmentedItemGap / 2 else 0.dp,
-                ).padding(top = if (index > 0) SettingsDimensions.SegmentedItemGap / 2 else 0.dp)
+                    vertical = if (index < count - 1) 0.5.dp else 0.dp,
+                ).padding(top = if (index > 0) 0.5.dp else 0.dp)
                 .pressScale(0.985f),
     ) {
         Surface(
             shape = shape,
-            color = if (isDark) colors.surfaceContainer else colors.surfaceContainerLow,
+            color = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest,
             tonalElevation = 0.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -244,10 +244,10 @@ internal fun SettingsSegmentedItem(
                         .fillMaxWidth()
                         .clip(shape)
                         .clickable(role = Role.Button, onClick = item.onClick)
-                        .heightIn(min = SettingsDimensions.RowMinHeight)
+                        .heightIn(min = 58.dp)
                         .padding(
                             horizontal = SettingsDimensions.RowHorizontalPadding,
-                            vertical = SettingsDimensions.RowVerticalPadding,
+                            vertical = 11.dp,
                         ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -255,8 +255,8 @@ internal fun SettingsSegmentedItem(
                 Box(
                     modifier =
                         Modifier
-                            .size(SettingsDimensions.RowIconSize)
-                            .clip(RoundedCornerShape(SettingsDimensions.RowIconCornerRadius))
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(8.dp))
                             .background(badgeBg),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -310,8 +310,8 @@ private fun SettingsRowIcon(item: SettingsItem) {
     Icon(
         painter = item.icon,
         contentDescription = null,
-        tint = item.accentColor,
-        modifier = Modifier.size(SettingsDimensions.RowIconInnerSize),
+        tint = Color.White,
+        modifier = Modifier.size(18.dp),
     )
 }
 
