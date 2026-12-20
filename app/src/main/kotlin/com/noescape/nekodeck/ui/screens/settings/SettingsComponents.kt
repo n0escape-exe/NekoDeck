@@ -7,6 +7,7 @@
 
 package com.noescape.nekodeck.ui.screens.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,33 +17,53 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.noescape.nekodeck.R
+import com.noescape.nekodeck.ui.component.pressScale
+
+/** Material 3 Expressive connected group corner shape based on item position. */
+private fun segmentedGroupShape(index: Int, count: Int): Shape {
+    val outer = SettingsDimensions.GroupOuterCornerRadius
+    val inner = SettingsDimensions.GroupInnerCornerRadius
+    return when {
+        count <= 1 -> RoundedCornerShape(outer)
+        index == 0 -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
+        index == count - 1 -> RoundedCornerShape(topStart = inner, topEnd = inner, bottomStart = outer, bottomEnd = outer)
+        else -> RoundedCornerShape(inner)
+    }
+}
 
 @Composable
 internal fun SettingsQuickAccess(
     items: List<SettingsItem>,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier) {
+    Column(modifier = modifier) {
         items.forEachIndexed { index, item ->
             SettingsSegmentedItem(item, index = index, count = items.size, modifier = Modifier.fillMaxWidth())
         }
@@ -55,29 +76,39 @@ internal fun SettingsPermissionBanner(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier = modifier) {
+    Surface(
+        modifier = modifier.padding(horizontal = SettingsDimensions.ScreenHorizontalPadding),
+        shape = RoundedCornerShape(SettingsDimensions.BannerCardCornerRadius),
+        color = colors.secondaryContainer,
+        tonalElevation = 0.dp,
+    ) {
         Row(
-            modifier = Modifier.padding(
-                horizontal = SettingsDimensions.RowHorizontalPadding,
-                vertical = 8.dp,
-            ),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            NoticeIcon(R.drawable.security)
-            Column(modifier = Modifier.weight(1f)) {
+            BannerIconBadge(R.drawable.security, container = colors.onSecondaryContainer.copy(alpha = 0.12f), tint = colors.onSecondaryContainer)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = stringResource(R.string.permissions_title),
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onSecondaryContainer,
                 )
                 Text(
                     text = stringResource(R.string.permissions_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSecondaryContainer.copy(alpha = 0.82f),
                 )
-                TextButton(onClick = onRequestPermission, modifier = Modifier.align(Alignment.End)) {
-                    Text(stringResource(R.string.allow))
-                }
+            }
+            FilledTonalButton(
+                onClick = onRequestPermission,
+                shape = CircleShape,
+            ) {
+                Text(stringResource(R.string.allow), fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -91,41 +122,50 @@ internal fun SettingsUpdateBanner(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier = modifier) {
+    Surface(
+        modifier =
+            modifier
+                .padding(horizontal = SettingsDimensions.ScreenHorizontalPadding)
+                .pressScale(0.985f),
+        shape = RoundedCornerShape(SettingsDimensions.BannerCardCornerRadius),
+        color = colors.primaryContainer,
+        tonalElevation = 0.dp,
+    ) {
         Row(
-            modifier = Modifier.padding(end = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                modifier = Modifier.weight(1f)
-                    .clickable(role = Role.Button, onClick = onClick)
-                    .padding(
-                        horizontal = SettingsDimensions.RowHorizontalPadding - 4.dp,
-                        vertical = 12.dp,
-                    ),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(SettingsDimensions.BannerCardCornerRadius))
+                        .clickable(role = Role.Button, onClick = onClick)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                NoticeIcon(R.drawable.update)
-                Column(modifier = Modifier.weight(1f)) {
+                BannerIconBadge(R.drawable.update, container = colors.primary.copy(alpha = 0.16f), tint = colors.primary)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = stringResource(R.string.new_version_available),
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onPrimaryContainer,
                     )
                     Text(
                         text = "v$latestVersion",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onPrimaryContainer.copy(alpha = 0.80f),
                     )
                 }
-                Chevron(colors.onSurfaceVariant)
+                Chevron(colors.onPrimaryContainer.copy(alpha = 0.72f))
             }
             IconButton(onClick = onDismiss) {
                 Icon(
                     painter = painterResource(R.drawable.close),
                     contentDescription = stringResource(R.string.dismiss),
-                    tint = colors.onSurfaceVariant,
+                    tint = colors.onPrimaryContainer.copy(alpha = 0.72f),
                     modifier = Modifier.size(SettingsDimensions.ChevronSize),
                 )
             }
@@ -134,13 +174,22 @@ internal fun SettingsUpdateBanner(
 }
 
 @Composable
-private fun NoticeIcon(icon: Int) {
-    Icon(
-        painter = painterResource(icon),
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.size(SettingsDimensions.RowIconInnerSize + 4.dp),
-    )
+private fun BannerIconBadge(icon: Int, container: Color, tint: Color) {
+    Box(
+        modifier =
+            Modifier
+                .size(SettingsDimensions.BannerIconSize)
+                .clip(RoundedCornerShape(SettingsDimensions.RowIconCornerRadius))
+                .background(container),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(SettingsDimensions.BannerIconInnerSize),
+        )
+    }
 }
 
 @Composable
@@ -148,14 +197,17 @@ internal fun SettingsSectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text.uppercase(),
         style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(
-            start = SettingsDimensions.RowHorizontalPadding,
-            end = SettingsDimensions.RowHorizontalPadding,
-            top = SettingsDimensions.SectionSpacing,
-            bottom = SettingsDimensions.SectionHeaderBottomPadding,
-        ).semantics { heading() },
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.8.sp,
+        color = MaterialTheme.colorScheme.primary,
+        modifier =
+            modifier
+                .padding(
+                    start = SettingsDimensions.SectionHeaderHorizontalPadding,
+                    end = SettingsDimensions.SectionHeaderHorizontalPadding,
+                    top = SettingsDimensions.SectionSpacing,
+                    bottom = SettingsDimensions.SectionHeaderBottomPadding,
+                ).semantics { heading() },
     )
 }
 
@@ -167,55 +219,88 @@ internal fun SettingsSegmentedItem(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth()
-                .clickable(role = Role.Button, onClick = item.onClick)
-                .heightIn(min = SettingsDimensions.RowMinHeight)
+    val isDark = colors.surface.luminance() < 0.5f
+    val shape = segmentedGroupShape(index, count)
+    val badgeBg = item.accentColor.copy(alpha = if (isDark) 0.18f else 0.13f)
+
+    Box(
+        modifier =
+            modifier
                 .padding(
-                    horizontal = SettingsDimensions.RowHorizontalPadding,
-                    vertical = SettingsDimensions.RowVerticalPadding,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontal = SettingsDimensions.ScreenHorizontalPadding,
+                    vertical = if (index < count - 1) SettingsDimensions.SegmentedItemGap / 2 else 0.dp,
+                ).padding(top = if (index > 0) SettingsDimensions.SegmentedItemGap / 2 else 0.dp)
+                .pressScale(0.985f),
+    ) {
+        Surface(
+            shape = shape,
+            color = if (isDark) colors.surfaceContainer else colors.surfaceContainerLow,
+            tonalElevation = 0.dp,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Box(
-                modifier = Modifier.size(SettingsDimensions.RowIconSize),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .clickable(role = Role.Button, onClick = item.onClick)
+                        .heightIn(min = SettingsDimensions.RowMinHeight)
+                        .padding(
+                            horizontal = SettingsDimensions.RowHorizontalPadding,
+                            vertical = SettingsDimensions.RowVerticalPadding,
+                        ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                if (item.showUpdateIndicator) {
-                    BadgedBox(badge = { Badge(containerColor = colors.error) }) {
+                Box(
+                    modifier =
+                        Modifier
+                            .size(SettingsDimensions.RowIconSize)
+                            .clip(RoundedCornerShape(SettingsDimensions.RowIconCornerRadius))
+                            .background(badgeBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (item.showUpdateIndicator) {
+                        BadgedBox(badge = { Badge(containerColor = colors.error) }) {
+                            SettingsRowIcon(item)
+                        }
+                    } else {
                         SettingsRowIcon(item)
                     }
-                } else {
-                    SettingsRowIcon(item)
                 }
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(item.subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                item.badge?.let { badge ->
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = badge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.primary,
-                        modifier = Modifier.padding(top = 2.dp),
+                        text = item.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    Text(
+                        text = item.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    item.badge?.let { badge ->
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.primary.copy(alpha = 0.14f),
+                            modifier = Modifier.padding(top = 3.dp),
+                        ) {
+                            Text(
+                                text = badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                 }
+                Chevron(colors.onSurfaceVariant.copy(alpha = 0.65f))
             }
-            Chevron(colors.onSurfaceVariant)
-        }
-        if (index < count - 1) {
-            HorizontalDivider(
-                modifier = Modifier.padding(
-                    start = SettingsDimensions.RowHorizontalPadding + SettingsDimensions.RowIconSize + 16.dp,
-                ),
-                thickness = 0.5.dp,
-                color = colors.outlineVariant,
-            )
         }
     }
 }

@@ -291,18 +291,24 @@ private fun SettingsSearch(query: String, onQueryChange: (String) -> Unit, modif
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier,
-        label = { Text(stringResource(R.string.nekodeck_search_settings)) },
+        placeholder = { Text(stringResource(R.string.nekodeck_search_settings)) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-        shape = RoundedCornerShape(SettingsDimensions.BannerCardCornerRadius),
+        shape = RoundedCornerShape(SettingsDimensions.SearchCornerRadius),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = colors.surfaceContainerLow,
-            unfocusedContainerColor = colors.surfaceContainerLow,
+            focusedContainerColor = colors.surfaceContainerHigh,
+            unfocusedContainerColor = colors.surfaceContainer,
             unfocusedBorderColor = Color.Transparent,
-            focusedBorderColor = Color.Transparent,
+            focusedBorderColor = colors.primary.copy(alpha = 0.45f),
         ),
-        leadingIcon = { Icon(painterResource(R.drawable.search), contentDescription = null) },
+        leadingIcon = {
+            Icon(
+                painterResource(R.drawable.search),
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+            )
+        },
         trailingIcon = clearAction,
     )
 }

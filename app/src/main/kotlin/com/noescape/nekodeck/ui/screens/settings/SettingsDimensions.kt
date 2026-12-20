@@ -10,23 +10,27 @@ package com.noescape.nekodeck.ui.screens.settings
 import androidx.compose.ui.unit.dp
 
 object SettingsDimensions {
-    val BannerCardCornerRadius = 16.dp
+    val BannerCardCornerRadius = 24.dp
+    val GroupOuterCornerRadius = 24.dp
+    val GroupInnerCornerRadius = 6.dp
+    val SearchCornerRadius = 28.dp
 
     val ScreenHorizontalPadding = 16.dp
-    val ScreenBottomPadding = 32.dp
-    val QuickAccessGap = 10.dp
-    val SectionSpacing = 18.dp
-    val SegmentedItemGap = 2.dp
-    val RowMinHeight = 64.dp
-    val RowVerticalPadding = 12.dp
+    val ScreenBottomPadding = 36.dp
+    val QuickAccessGap = 12.dp
+    val SectionSpacing = 22.dp
+    val SegmentedItemGap = 2.5.dp
+    val RowMinHeight = 68.dp
+    val RowVerticalPadding = 14.dp
     val RowHorizontalPadding = 16.dp
 
-    val RowIconSize = 36.dp
+    val RowIconSize = 40.dp
     val RowIconInnerSize = 20.dp
-    val BannerIconSize = 36.dp
+    val RowIconCornerRadius = 13.dp
+    val BannerIconSize = 40.dp
     val BannerIconInnerSize = 20.dp
     val ChevronSize = 18.dp
 
     val SectionHeaderBottomPadding = 8.dp
-    val SectionHeaderHorizontalPadding = 16.dp
+    val SectionHeaderHorizontalPadding = 24.dp
 }
