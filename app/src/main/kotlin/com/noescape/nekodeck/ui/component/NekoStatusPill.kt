@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -178,10 +179,14 @@ fun NekoStatusPillHost(
     val trackedId = target?.downloadId
     LaunchedEffect(trackedId) {
         val id = trackedId ?: return@LaunchedEffect
+        var seen = false
         downloadUtil.getDownload(id).collect { download ->
             val current = target?.takeIf { it.downloadId == id } ?: return@collect
+            if (download != null) seen = true
             target =
                 when (download?.state) {
+                    null -> if (seen) null else current
+                    Download.STATE_REMOVING -> null
                     Download.STATE_COMPLETED -> current.copy(phase = NekoStatusPhase.Success, progress = null)
                     Download.STATE_FAILED -> current.copy(phase = NekoStatusPhase.Failure, progress = null)
                     Download.STATE_DOWNLOADING ->
@@ -204,21 +209,33 @@ fun NekoStatusPillHost(
     }
 
     LaunchedEffect(target) {
+        val next = target ?: return@LaunchedEffect
+        val current = shown ?: return@LaunchedEffect
+        if (current.key == next.key && current.phase == next.phase) shown = next
+    }
+
+    val transitionKey = target?.let { it.key to it.phase }
+    LaunchedEffect(transitionKey) {
         val next = target
         val previous = shown
         when {
             next == null -> {
                 if (previous == null) return@LaunchedEffect
-                presence.animateTo(0f, if (effects) tween(260, easing = FastOutSlowInEasing) else tween(0))
+                presence.animateTo(0f, if (effects) tween(260, easing = FastOutSlowInEasing) else snap())
+                sweep.snapTo(0f)
+                rim.snapTo(0f)
                 shown = null
+            }
+
+            !effects -> {
+                shown = next
+                presence.snapTo(1f)
+                sweep.snapTo(0f)
+                rim.snapTo(0f)
             }
 
             previous == null -> {
                 shown = next
-                if (!effects) {
-                    presence.snapTo(1f)
-                    return@LaunchedEffect
-                }
                 coroutineScope {
                     launch { presence.animateTo(1f, NekoMotion.settleSpring()) }
                     if (next.phase != NekoStatusPhase.Pending) playPrismatic(sweep, rim) {}
@@ -227,15 +244,14 @@ fun NekoStatusPillHost(
 
             previous.key == next.key && previous.phase == next.phase -> {
                 shown = next
-            }
-
-            !effects -> {
-                shown = next
+                settle(presence, sweep, rim)
             }
 
             else -> {
-                if (presence.value < 1f) launch { presence.animateTo(1f, NekoMotion.settleSpring()) }
-                playPrismatic(sweep, rim) { shown = next }
+                coroutineScope {
+                    if (presence.value < 1f) launch { presence.animateTo(1f, NekoMotion.settleSpring()) }
+                    playPrismatic(sweep, rim) { shown = target }
+                }
             }
         }
     }
@@ -276,6 +292,23 @@ fun NekoStatusPillHost(
                         translationY = (1f - p) * 28.dp.toPx() * direction
                     },
         )
+    }
+}
+
+private suspend fun settle(
+    presence: Animatable<Float, AnimationVector1D>,
+    sweep: Animatable<Float, AnimationVector1D>,
+    rim: Animatable<Float, AnimationVector1D>,
+) {
+    coroutineScope {
+        if (presence.value < 1f) launch { presence.animateTo(1f, NekoMotion.settleSpring()) }
+        if (sweep.value > 0f) {
+            launch {
+                sweep.animateTo(1f, tween(320, easing = LinearOutSlowInEasing))
+                sweep.snapTo(0f)
+            }
+        }
+        if (rim.value > 0f) launch { rim.animateTo(0f, tween(700, easing = LinearOutSlowInEasing)) }
     }
 }
 

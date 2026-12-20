@@ -6613,15 +6613,6 @@ class MusicService :
                                         ?: return@withTransaction null
                                 currentSongEntity.song.toggleLike()
                             } ?: return@withLock null
-                        NekoStatusPill.success(
-                            title =
-                                getString(
-                                    if (requestedSong.liked) R.string.status_added_to_liked else R.string.status_removed_from_liked,
-                                ),
-                            subtitle = requestedSong.title,
-                            icon = R.drawable.favorite,
-                            key = "like:${requestedSong.id}:${requestedSong.liked}",
-                        )
                         syncUtils.likeSong(requestedSong)
                     } ?: return@launch
                 val song =
@@ -6632,6 +6623,12 @@ class MusicService :
                         }
                         return@launch
                     }
+                NekoStatusPill.success(
+                    title = getString(if (song.liked) R.string.status_added_to_liked else R.string.status_removed_from_liked),
+                    subtitle = song.title,
+                    icon = R.drawable.favorite,
+                    key = "like:${song.id}:${song.liked}",
+                )
 
                 // Check if auto-download on like is enabled and the song is now liked
                 if (!song.isLocal && dataStore.get(AutoDownloadOnLikeKey, false) && song.liked) {

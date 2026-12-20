@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.noescape.nekodeck.MainActivity
 import com.noescape.nekodeck.R
+import com.noescape.nekodeck.ui.component.NekoStatusPill
 import com.noescape.nekodeck.constants.RedownloadOnRestoreKey
 import com.noescape.nekodeck.backup.BackupArchiveCategory
 import com.noescape.nekodeck.backup.BackupArchiveRepository
@@ -81,10 +82,7 @@ import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlin.system.exitProcess
 
-data class BackupEvent(
-    val message: String,
-    val success: Boolean,
-)
+private const val BACKUP_STATUS_KEY = "backup"
 
 data class BackupRestoreProgressUi(
     val title: String,
@@ -268,9 +266,6 @@ class BackupRestoreViewModel
         private val _backupRestoreProgress = MutableStateFlow<BackupRestoreProgressUi?>(null)
         val backupRestoreProgress: StateFlow<BackupRestoreProgressUi?> = _backupRestoreProgress.asStateFlow()
 
-        private val _backupEvent = MutableSharedFlow<BackupEvent>(extraBufferCapacity = 1)
-        val backupEvent: SharedFlow<BackupEvent> = _backupEvent.asSharedFlow()
-
         private val _scheduledBackupState = MutableStateFlow<ScheduledBackupScreenState>(ScheduledBackupScreenState.Loading)
         val scheduledBackupState: StateFlow<ScheduledBackupScreenState> = _scheduledBackupState.asStateFlow()
 
@@ -432,13 +427,21 @@ class BackupRestoreViewModel
             percent: Int,
             indeterminate: Boolean,
         ) {
+            val clamped = percent.coerceIn(0, 100)
             _backupRestoreProgress.value =
                 BackupRestoreProgressUi(
                     title = title,
                     step = step,
-                    percent = percent.coerceIn(0, 100),
+                    percent = clamped,
                     indeterminate = indeterminate,
                 )
+            NekoStatusPill.pending(
+                title = title,
+                subtitle = step,
+                icon = R.drawable.backup,
+                progress = if (indeterminate) null else clamped / 100f,
+                key = BACKUP_STATUS_KEY,
+            )
         }
 
         fun backup(
@@ -473,13 +476,13 @@ class BackupRestoreViewModel
                         }
 
                         val msg = context.getString(R.string.backup_create_success)
-                        _backupEvent.tryEmit(BackupEvent(msg, success = true))
+                        NekoStatusPill.success(msg, icon = R.drawable.backup, key = BACKUP_STATUS_KEY)
                     } catch (cancellation: CancellationException) {
                         throw cancellation
                     } catch (exception: Exception) {
                         reportException(exception)
                         val msg = exception.message ?: context.getString(R.string.backup_create_failed)
-                        _backupEvent.tryEmit(BackupEvent(msg, success = false))
+                        NekoStatusPill.failure(msg, key = BACKUP_STATUS_KEY)
                     } finally {
                         _backupRestoreProgress.value = null
                     }
@@ -732,7 +735,7 @@ class BackupRestoreViewModel
                     } catch (e: Exception) {
                         reportException(e)
                         withContext(Dispatchers.Main) {
-                            Toast.makeText(context, e.message ?: context.getString(R.string.restore_failed), Toast.LENGTH_LONG).show()
+                            NekoStatusPill.failure(e.message ?: context.getString(R.string.restore_failed), key = BACKUP_STATUS_KEY)
                         }
                     } finally {
                         _backupRestoreProgress.value = null
