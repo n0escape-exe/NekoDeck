@@ -66,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -79,6 +80,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.google.common.collect.ImmutableList
 import kotlinx.coroutines.launch
 import com.noescape.nekodeck.R
@@ -87,10 +89,13 @@ import com.noescape.nekodeck.constants.HISTORY_DURATION_RANGE
 import kotlin.math.roundToInt
 
 internal val PreferenceContentMaxWidth = 640.dp
-internal val PreferenceIconShape = RoundedCornerShape(8.dp)
+internal val PreferenceIconShape = RoundedCornerShape(12.dp)
 
 private val LocalPreferenceInGroup = compositionLocalOf { false }
 private val PreferenceGroupHorizontalPadding = 16.dp
+private val PreferenceGroupOuterRadius = 24.dp
+private val PreferenceGroupInnerRadius = 6.dp
+private val PreferenceGroupItemGap = 2.5.dp
 private val PreferenceEntryMinHeight = 64.dp
 private val PreferenceEntryHorizontalPadding = 16.dp
 private val PreferenceEntryVerticalPadding = 12.dp
@@ -152,7 +157,11 @@ private fun PreferenceEntrySurface(
     ) {
         if (icon != null) {
             Box(
-                modifier = Modifier.size(28.dp),
+                modifier =
+                    Modifier
+                        .size(38.dp)
+                        .clip(PreferenceIconShape)
+                        .background(colors.primaryContainer.copy(alpha = 0.52f)),
                 contentAlignment = Alignment.Center,
             ) {
                 CompositionLocalProvider(LocalContentColor provides colors.primary, content = icon)
@@ -161,7 +170,7 @@ private fun PreferenceEntrySurface(
 
         Column(modifier = Modifier.weight(1f)) {
             ProvideTextStyle(
-                MaterialTheme.typography.titleMedium,
+                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                 content = title,
             )
             if (description != null) {
@@ -1177,6 +1186,10 @@ fun PreferenceGroup(
 
     if (itemCount == 0) return
 
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    val cardColor = if (isDark) colors.surfaceContainer else colors.surfaceContainerLow
+
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1184,21 +1197,44 @@ fun PreferenceGroup(
         Column(
             modifier = Modifier
                 .widthIn(max = PreferenceContentMaxWidth)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .padding(horizontal = PreferenceGroupHorizontalPadding),
+            verticalArrangement = Arrangement.spacedBy(PreferenceGroupItemGap),
         ) {
             if (title != null) {
-                PreferenceGroupTitle(title)
+                PreferenceGroupTitle(title, modifier = Modifier.padding(bottom = 2.dp))
             }
             scope.items.forEachIndexed { index, itemContent ->
-                CompositionLocalProvider(
-                    LocalPreferenceInGroup provides true,
-                    content = itemContent,
-                )
-                if (index < itemCount - 1) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = PreferenceGroupHorizontalPadding),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                val shape =
+                    remember(index, itemCount) {
+                        when {
+                            itemCount <= 1 -> RoundedCornerShape(PreferenceGroupOuterRadius)
+                            index == 0 ->
+                                RoundedCornerShape(
+                                    topStart = PreferenceGroupOuterRadius,
+                                    topEnd = PreferenceGroupOuterRadius,
+                                    bottomStart = PreferenceGroupInnerRadius,
+                                    bottomEnd = PreferenceGroupInnerRadius,
+                                )
+                            index == itemCount - 1 ->
+                                RoundedCornerShape(
+                                    topStart = PreferenceGroupInnerRadius,
+                                    topEnd = PreferenceGroupInnerRadius,
+                                    bottomStart = PreferenceGroupOuterRadius,
+                                    bottomEnd = PreferenceGroupOuterRadius,
+                                )
+                            else -> RoundedCornerShape(PreferenceGroupInnerRadius)
+                        }
+                    }
+                Surface(
+                    shape = shape,
+                    color = cardColor,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    CompositionLocalProvider(
+                        LocalPreferenceInGroup provides true,
+                        content = itemContent,
                     )
                 }
             }
@@ -1214,9 +1250,10 @@ fun PreferenceGroupTitle(
     Text(
         text = title.uppercase(),
         style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp)
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.8.sp,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 6.dp)
             .semantics { heading() },
     )
 }

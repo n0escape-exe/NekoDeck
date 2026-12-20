@@ -15,171 +15,162 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.noescape.nekodeck.ui.theme.NekoMotion
 
-/**
- * A Material 3 Expressive style settings group component
- * @param title The title of the settings group
- * @param items List of settings items to display
- */
+private val GroupOuterRadius = 24.dp
+private val GroupInnerRadius = 6.dp
+private val GroupItemGap = 2.5.dp
+private val IconBadgeCornerRadius = 13.dp
+
+private fun expressiveGroupItemShape(index: Int, count: Int): Shape =
+    when {
+        count <= 1 -> RoundedCornerShape(GroupOuterRadius)
+        index == 0 ->
+            RoundedCornerShape(
+                topStart = GroupOuterRadius,
+                topEnd = GroupOuterRadius,
+                bottomStart = GroupInnerRadius,
+                bottomEnd = GroupInnerRadius,
+            )
+        index == count - 1 ->
+            RoundedCornerShape(
+                topStart = GroupInnerRadius,
+                topEnd = GroupInnerRadius,
+                bottomStart = GroupOuterRadius,
+                bottomEnd = GroupOuterRadius,
+            )
+        else -> RoundedCornerShape(GroupInnerRadius)
+    }
+
 @Composable
 fun Material3SettingsGroup(
     title: String? = null,
     items: List<Material3SettingsItem>,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().animateContentSize(NekoMotion.smoothSpring()),
     ) {
-        // Section title
         title?.let {
             Text(
-                text = it,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp, top = 8.dp),
+                text = it.uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.primary,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp, top = 12.dp),
             )
         }
 
-        // Settings card
-        val groupShape = androidx.compose.runtime.remember { NekoDeckContinuousShape(28.dp) }
-        Card(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .animateContentSize()
-                    .nekodeckGlassRim(shape = groupShape, width = 0.75.dp, intensity = 0.45f),
-            shape = groupShape,
-            colors =
-                CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(GroupItemGap),
         ) {
-            Column {
-                items.forEachIndexed { index, item ->
-                    Material3SettingsItemRow(
-                        item = item,
-                        showDivider = index < items.size - 1,
-                    )
-                }
+            items.forEachIndexed { index, item ->
+                val shape = remember(index, items.size) { expressiveGroupItemShape(index, items.size) }
+                Material3SettingsItemRow(
+                    item = item,
+                    shape = shape,
+                    containerColor = if (isDark) colors.surfaceContainer else colors.surfaceContainerLow,
+                )
             }
         }
     }
 }
 
-/**
- * Individual settings item row with Material 3 styling
- */
 @Composable
 private fun Material3SettingsItemRow(
     item: Material3SettingsItem,
-    showDivider: Boolean,
+    shape: Shape,
+    containerColor: androidx.compose.ui.graphics.Color,
 ) {
-    Column {
-        val rowShape = androidx.compose.runtime.remember { NekoDeckContinuousShape(20.dp) }
-        val iconShape = androidx.compose.runtime.remember { NekoDeckContinuousShape(16.dp) }
+    val colors = MaterialTheme.colorScheme
+    val iconShape = remember { RoundedCornerShape(IconBadgeCornerRadius) }
+
+    Surface(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .then(if (item.onClick != null) Modifier.pressScale(0.985f) else Modifier),
+        shape = shape,
+        color = containerColor,
+        tonalElevation = 0.dp,
+    ) {
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clip(rowShape)
+                    .clip(shape)
                     .then(if (item.onClick != null) Modifier.focusable() else Modifier)
                     .clickable(
                         enabled = item.onClick != null,
                         onClick = { item.onClick?.invoke() },
-                    ).padding(horizontal = 20.dp, vertical = 16.dp),
+                    ).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Icon with background
             item.icon?.let { icon ->
                 Box(
                     modifier =
                         Modifier
-                            .size(46.dp)
+                            .size(40.dp)
                             .clip(iconShape)
                             .background(
-                                MaterialTheme.colorScheme.primaryContainer.copy(
-                                    alpha = if (item.isHighlighted) 0.78f else 0.55f,
+                                colors.primaryContainer.copy(
+                                    alpha = if (item.isHighlighted) 0.85f else 0.56f,
                                 ),
-                            ).nekodeckGlassRim(shape = iconShape, width = 0.6.dp, intensity = 0.5f),
+                            ),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val iconTint =
+                        if (item.isHighlighted) colors.primary else colors.primary.copy(alpha = 0.92f)
                     if (item.showBadge) {
                         BadgedBox(
-                            badge = {
-                                Badge(
-                                    containerColor = MaterialTheme.colorScheme.error,
-                                )
-                            },
+                            badge = { Badge(containerColor = colors.error) },
                         ) {
                             Icon(
                                 painter = icon,
                                 contentDescription = null,
-                                tint =
-                                    if (item.isHighlighted) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
-                                    },
-                                modifier = Modifier.size(24.dp),
+                                tint = iconTint,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     } else {
                         Icon(
                             painter = icon,
                             contentDescription = null,
-                            tint =
-                                if (item.isHighlighted) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
-                                },
-                            modifier = Modifier.size(24.dp),
+                            tint = iconTint,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(modifier = Modifier.width(14.dp))
             }
 
-            // Title and description
-            Column(
-                modifier = Modifier.weight(1f),
-            ) {
-                // Title content (can be Text or custom composable)
+            Column(modifier = Modifier.weight(1f)) {
                 item.title()
-
-                // Description if provided
                 item.description?.let { desc ->
                     Spacer(modifier = Modifier.height(2.dp))
                     desc()
                 }
             }
 
-            // Trailing content
             item.trailingContent?.let { trailing ->
                 Spacer(modifier = Modifier.width(8.dp))
                 trailing()
             }
-        }
-
-        // Divider
-        if (showDivider) {
-            HorizontalDivider(
-                modifier =
-                    Modifier.padding(
-                        start = if (item.icon != null) 76.dp else 20.dp,
-                        end = 20.dp,
-                    ),
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-            )
         }
     }
 }
