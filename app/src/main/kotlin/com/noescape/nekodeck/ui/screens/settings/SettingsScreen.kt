@@ -178,7 +178,7 @@ private fun SettingsPage(
             }
         }
     val heroSummary =
-        stringResource(R.string.nekodeck_settings_hero_summary, BuildConfig.VERSION_NAME, Build.VERSION.RELEASE)
+        stringResource(R.string.nekodeck_settings_hero_summary, BuildConfig.VERSION_NAME)
     var dismissedVersion by rememberSaveable { mutableStateOf<String?>(null) }
     val isSearching = query.isNotBlank()
     val visibleGroups = remember(groups, query) {
@@ -328,7 +328,7 @@ private fun SettingsPage(
                     query = it
                     searchCollapsed = false
                 },
-                collapsed = searchCollapsed && !isSearching,
+                collapsed = { searchCollapsed && !isSearching },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .imePadding()
@@ -343,15 +343,16 @@ private fun SettingsPage(
 private fun SettingsSearchPill(
     query: String,
     onQueryChange: (String) -> Unit,
-    collapsed: Boolean,
+    collapsed: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
     val animationsDisabled = LocalAnimationsDisabled.current
     val spec = if (animationsDisabled) snap() else tween<Float>(durationMillis = 300, easing = SearchPillEasing)
-    val scale by animateFloatAsState(if (collapsed) 0.94f else 1f, spec, label = "searchPillScale")
-    val alpha by animateFloatAsState(if (collapsed) 0.7f else 1f, spec, label = "searchPillAlpha")
+    val isCollapsed = collapsed()
+    val scale by animateFloatAsState(if (isCollapsed) 0.94f else 1f, spec, label = "searchPillScale")
+    val alpha by animateFloatAsState(if (isCollapsed) 0.7f else 1f, spec, label = "searchPillAlpha")
 
     Surface(
         modifier = modifier
