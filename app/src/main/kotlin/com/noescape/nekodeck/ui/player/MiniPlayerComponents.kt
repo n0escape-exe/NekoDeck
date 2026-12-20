@@ -17,8 +17,13 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -97,6 +102,7 @@ import com.noescape.nekodeck.ui.component.FloatingGlassIcon
 import com.noescape.nekodeck.ui.component.fadingMarquee
 import com.noescape.nekodeck.ui.component.floatingGlassTextShadow
 import com.noescape.nekodeck.ui.component.nekodeckGlassRim
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import com.noescape.nekodeck.utils.rememberLowDataModeActive
 import com.noescape.nekodeck.utils.rememberPreference
 import kotlin.math.absoluteValue
@@ -321,7 +327,8 @@ fun RowScope.MiniPlayerInfo(
                 if (animationsDisabled) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    fadeIn() togetherWith fadeOut()
+                    (fadeIn(tween(220)) + slideInVertically(NekoMotion.settleSpring()) { it / 2 }) togetherWith
+                        (fadeOut(tween(140)) + slideOutVertically(NekoMotion.settleSpring()) { -it / 2 })
                 }
             },
             label = "title",
@@ -343,7 +350,8 @@ fun RowScope.MiniPlayerInfo(
                 if (animationsDisabled) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    fadeIn() togetherWith fadeOut()
+                    (fadeIn(tween(240)) + slideInVertically(NekoMotion.settleSpring()) { it / 3 }) togetherWith
+                        (fadeOut(tween(140)) + slideOutVertically(NekoMotion.settleSpring()) { -it / 3 })
                 }
             },
             label = "artist",
@@ -480,13 +488,27 @@ private fun MiniPlayerTransportButton(
         enabled = enabled,
         colors = buttonColors,
     ) {
-        FloatingGlassIcon(
-            painter = painterResource(iconResId),
-            contentDescription = contentDescription,
-            tint = androidx.compose.material3.LocalContentColor.current,
-            modifier = Modifier.size(if (isPrimary) 24.dp else 22.dp),
-            shadowEnabled = glassBackground,
-        )
+        val animationsDisabled = LocalAnimationsDisabled.current
+        AnimatedContent(
+            targetState = iconResId,
+            transitionSpec = {
+                if (animationsDisabled) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    (fadeIn(tween(160)) + scaleIn(NekoMotion.iconPopSpring(), initialScale = 0.72f)) togetherWith
+                        (fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.76f))
+                }
+            },
+            label = "miniTransportIcon",
+        ) { targetIcon ->
+            FloatingGlassIcon(
+                painter = painterResource(targetIcon),
+                contentDescription = contentDescription,
+                tint = androidx.compose.material3.LocalContentColor.current,
+                modifier = Modifier.size(if (isPrimary) 24.dp else 22.dp),
+                shadowEnabled = glassBackground,
+            )
+        }
     }
 }
 
@@ -571,15 +593,15 @@ fun NewMiniPlayerContent(
             Modifier
                 .fillMaxSize()
                 .drawWithCache {
-                    val trackHeight = 2.5.dp.toPx()
+                    val trackHeight = 3.dp.toPx()
                     val horizontalInset = 18.dp.toPx()
-                    val y = size.height - trackHeight
+                    val y = size.height - trackHeight - 1.5.dp.toPx()
                     val cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
                     val activeBrush =
                         Brush.horizontalGradient(
-                            0f to colors.progress.copy(alpha = 0.72f),
-                            0.75f to colors.progress,
-                            1f to Color.White.copy(alpha = 0.92f),
+                            0f to colors.progress.copy(alpha = 0.76f),
+                            0.72f to colors.progress,
+                            1f to Color.White.copy(alpha = 0.94f),
                         )
                     onDrawWithContent {
                         drawContent()

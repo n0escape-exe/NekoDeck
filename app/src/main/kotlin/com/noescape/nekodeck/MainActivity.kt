@@ -327,7 +327,7 @@ import com.noescape.nekodeck.ui.screens.settings.DarkMode
 import com.noescape.nekodeck.ui.screens.settings.NavigationTab
 import com.noescape.nekodeck.ui.screens.library.LocalAlbumArtworkSharedScope
 import com.noescape.nekodeck.ui.theme.ArchiveTuneTheme
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import com.noescape.nekodeck.ui.theme.ColorSaver
 import com.noescape.nekodeck.ui.theme.DefaultThemeColor
 import com.noescape.nekodeck.ui.theme.extractThemeColor
@@ -2510,10 +2510,15 @@ class MainActivity : ComponentActivity() {
                                                     ) &&
                                                     navigationItems.fastAny { it.route == targetState.destination.route }
                                                 ) {
-                                                    fadeIn(tween(90))
+                                                    fadeIn(tween(180)) + scaleIn(
+                                                        animationSpec = NekoMotion.navigationSpring(),
+                                                        initialScale = 0.965f,
+                                                    )
                                                 } else {
-                                                    // iOS pop: the revealed screen drifts back in from a third of the width.
-                                                    slideInHorizontally(animationSpec = SonoraMotion.navigationSpring()) { -it / 3 }
+                                                    // iOS pop: the revealed screen drifts back in from a third of the width with subtle depth scale.
+                                                    fadeIn(tween(240), initialAlpha = 0.80f) +
+                                                        scaleIn(animationSpec = NekoMotion.navigationSpring(), initialScale = 0.96f) +
+                                                        slideInHorizontally(animationSpec = NekoMotion.navigationSpring()) { -it / 3 }
                                                 }
                                             }
                                         }
@@ -2528,9 +2533,12 @@ class MainActivity : ComponentActivity() {
                                                     ) &&
                                                     navigationItems.fastAny { it.route == targetState.destination.route }
                                                 ) {
-                                                    fadeOut(tween(60))
+                                                    fadeOut(tween(120)) + scaleOut(
+                                                        animationSpec = NekoMotion.navigationSpring(),
+                                                        targetScale = 0.985f,
+                                                    )
                                                 } else {
-                                                    slideOutHorizontally(animationSpec = SonoraMotion.navigationSpring()) { it }
+                                                    slideOutHorizontally(animationSpec = NekoMotion.navigationSpring()) { it }
                                                 }
                                             }
                                         }
@@ -2554,10 +2562,13 @@ class MainActivity : ComponentActivity() {
                                                 } else if (initialState.destination.route in topLevelScreens &&
                                                     targetState.destination.route in topLevelScreens
                                                 ) {
-                                                    fadeIn(tween(90))
+                                                    val slideDir = if (transitionDirection == AnimatedContentTransitionScope.SlideDirection.Right) -1 else 1
+                                                    fadeIn(tween(190)) +
+                                                        scaleIn(animationSpec = NekoMotion.navigationSpring(), initialScale = 0.965f) +
+                                                        slideInHorizontally(animationSpec = NekoMotion.navigationSpring()) { slideDir * (it / 16) }
                                                 } else {
-                                                    // iOS push: the new screen slides in over the old one.
-                                                    slideInHorizontally(animationSpec = SonoraMotion.navigationSpring()) { it }
+                                                    // iOS push: the new screen slides in smoothly over the old one.
+                                                    slideInHorizontally(animationSpec = NekoMotion.navigationSpring()) { it }
                                                 }
                                             },
                                             exitTransition = {
@@ -2566,11 +2577,15 @@ class MainActivity : ComponentActivity() {
                                                 } else if (initialState.destination.route in topLevelScreens &&
                                                     targetState.destination.route in topLevelScreens
                                                 ) {
-                                                    fadeOut(tween(60))
+                                                    val slideDir = if (transitionDirection == AnimatedContentTransitionScope.SlideDirection.Right) 1 else -1
+                                                    fadeOut(tween(120)) +
+                                                        scaleOut(animationSpec = NekoMotion.navigationSpring(), targetScale = 0.985f) +
+                                                        slideOutHorizontally(animationSpec = NekoMotion.navigationSpring()) { slideDir * (it / 24) }
                                                 } else {
-                                                    // The old screen parallaxes left by a third and dims.
-                                                    fadeOut(tween(300), targetAlpha = 0.75f) +
-                                                        slideOutHorizontally(animationSpec = SonoraMotion.navigationSpring()) { -it / 3 }
+                                                    // The old screen parallaxes left by a third, dims, and subtly scales back.
+                                                    fadeOut(tween(280), targetAlpha = 0.72f) +
+                                                        scaleOut(animationSpec = NekoMotion.navigationSpring(), targetScale = 0.96f) +
+                                                        slideOutHorizontally(animationSpec = NekoMotion.navigationSpring()) { -it / 3 }
                                                 }
                                             },
                                             popEnterTransition = backEnterTransition,
@@ -2582,7 +2597,7 @@ class MainActivity : ComponentActivity() {
                                                     } else if (initialState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true) {
                                                         fadeIn(tween(250))
                                                     } else {
-                                                        fadeIn(tween(250)) + slideInHorizontally(animationSpec = SonoraMotion.navigationSpring()) { -it / 4 }
+                                                        fadeIn(tween(250)) + slideInHorizontally(animationSpec = NekoMotion.navigationSpring()) { -it / 4 }
                                                     }
                                                 } else {
                                                     backEnterTransition()
