@@ -27,9 +27,12 @@ import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.ChromaticAberrationMode
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.RefractionProfile
 import dev.chrisbanes.haze.glass.hazeGlass
+import com.noescape.nekodeck.ui.theme.DevicePerformanceTier
+import com.noescape.nekodeck.ui.theme.LocalDevicePerformanceTier
 import com.noescape.nekodeck.ui.theme.LocalVisualEffects
 import com.noescape.nekodeck.ui.theme.VisualEffects
 
@@ -75,8 +78,8 @@ fun FloatingBarGlassBackground(
                 pureBlack = pureBlack,
                 modifier = Modifier.matchParentSize(),
                 tint = surfaceColor,
-                blurRadius = 16.dp,
-                tintAlpha = 0.68f,
+                blurRadius = 10.dp,
+                tintAlpha = if (isDarkSurface) 0.42f else 0.46f,
             )
         }
         return
@@ -97,22 +100,38 @@ fun FloatingBarGlassBackground(
                 else -> RoundedCornerShape(16.dp)
             }
         }
+    val performanceTier = LocalDevicePerformanceTier.current
+    val dispersionMode =
+        if (performanceTier == DevicePerformanceTier.HIGH) {
+            ChromaticAberrationMode.Full
+        } else {
+            ChromaticAberrationMode.Simple
+        }
+    val glassTintBase = if (isDarkSurface) Color(0xFF121212) else Color(0xFFFAFAFA)
+    val tintAlpha =
+        when {
+            artworkGlass -> 0.28f
+            else -> 0.38f
+        }
     val glassStyle =
-        remember(glassShape, surfaceColor, isDarkSurface, artworkGlass, scrim) {
+        remember(glassShape, glassTintBase, isDarkSurface, artworkGlass, scrim, tintAlpha, dispersionMode) {
             GlassStyle.clear.then {
                 shape(glassShape)
-                backgroundColor(surfaceColor)
-                tint(surfaceColor.copy(alpha = 0.62f))
+                backgroundColor(glassTintBase.copy(alpha = 0.06f))
+                tint(glassTintBase.copy(alpha = tintAlpha))
                 optics(
-                    refractionStrength = 0.36f,
-                    refractionDisplacement = 2.dp,
-                    blurRadius = 16.dp,
-                    refractionProfile = RefractionProfile.Edge(5.dp),
+                    refractionStrength = 0.76f,
+                    refractionDisplacement = 10.dp,
+                    blurRadius = 7.dp,
+                    refractionProfile = RefractionProfile.Edge(10.dp),
                 )
-                contrast(0.02f)
-                specularIntensity(if (artworkGlass) 0.52f else 0.38f)
-                edgeShadow(scrim.copy(alpha = if (isDarkSurface) 0.12f else 0.06f))
-                ambientResponse(0.18f)
+                chromaticAberrationMode(dispersionMode)
+                chromaticAberrationStrength(if (artworkGlass) 0.42f else 0.32f)
+                chromaMultiplier(1.22f)
+                contrast(0.05f)
+                specularIntensity(if (artworkGlass) 0.72f else 0.62f)
+                edgeShadow(scrim.copy(alpha = if (isDarkSurface) 0.16f else 0.08f))
+                ambientResponse(0.34f)
             }
         }
 
