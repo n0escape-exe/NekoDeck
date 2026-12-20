@@ -96,7 +96,7 @@ import com.noescape.nekodeck.ui.menu.YouTubeAlbumMenu
 import com.noescape.nekodeck.ui.menu.YouTubeArtistMenu
 import com.noescape.nekodeck.ui.menu.YouTubePlaylistMenu
 import com.noescape.nekodeck.ui.menu.YouTubeSongMenu
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import com.noescape.nekodeck.ui.utils.navigateToAlbum
 import com.noescape.nekodeck.ui.utils.navigateToArtist
 import com.noescape.nekodeck.viewmodels.OnlineSearchSort
@@ -303,7 +303,7 @@ fun OnlineSearchResult(
                         onLongClick = longClick,
                     ).then(
                         if (animationsDisabled) Modifier
-                        else Modifier.animateItem(placementSpec = SonoraMotion.navigationSpring()),
+                        else Modifier.animateItem(placementSpec = NekoMotion.navigationSpring()),
                     ),
         )
     }

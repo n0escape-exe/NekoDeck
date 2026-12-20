@@ -104,7 +104,7 @@ import com.noescape.nekodeck.ui.component.lyricLineAlpha
 import com.noescape.nekodeck.ui.component.nekodeckGlassRim
 import com.noescape.nekodeck.ui.component.rememberLyricsFollow
 import com.noescape.nekodeck.ui.theme.LocalVisualEffects
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import com.noescape.nekodeck.ui.theme.VisualEffects
 import com.noescape.nekodeck.ui.theme.rememberArchiveTuneLyricsFontFamily
 import com.noescape.nekodeck.ui.theme.withTabularNumbers
@@ -694,12 +694,12 @@ private fun KaraokeStageLyricsBody(
                     val active = synced && index == currentIndex
                     val lineAlpha by animateFloatAsState(
                         targetValue = lyricLineAlpha(index, currentIndex, synced, browsing),
-                        animationSpec = if (reduceMotion) snap() else SonoraMotion.settleSpring(),
+                        animationSpec = if (reduceMotion) snap() else NekoMotion.settleSpring(),
                         label = "karaokeLineAlpha",
                     )
                     val focus by animateFloatAsState(
                         targetValue = if (active || !synced || browsing || reduceMotion) 1f else 0f,
-                        animationSpec = if (reduceMotion) snap() else SonoraMotion.settleSpring(),
+                        animationSpec = if (reduceMotion) snap() else NekoMotion.settleSpring(),
                         label = "karaokeLineFocus",
                     )
                     Column(

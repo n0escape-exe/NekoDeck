@@ -111,7 +111,7 @@ import com.noescape.nekodeck.ui.menu.PlaylistMenu
 import com.noescape.nekodeck.ui.menu.YouTubePlaylistMenu
 import com.noescape.nekodeck.ui.theme.LocalVisualEffects
 import com.noescape.nekodeck.ui.theme.PlayerColorExtractor
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import com.noescape.nekodeck.ui.theme.VisualEffects
 import com.noescape.nekodeck.utils.rememberEnumPreference
 import com.noescape.nekodeck.utils.rememberPreference
@@ -264,7 +264,7 @@ fun LibraryPlaylistsScreen(
                 val showSortDirection = sortType != PlaylistSortType.CUSTOM
                 val sortDirectionRotation by animateFloatAsState(
                     targetValue = if (sortDescending) 0f else 180f,
-                    animationSpec = if (LocalAnimationsDisabled.current) snap() else SonoraMotion.navigationSpring(),
+                    animationSpec = if (LocalAnimationsDisabled.current) snap() else NekoMotion.navigationSpring(),
                     label = "PlaylistSortDirectionRotation",
                 )
 
@@ -840,7 +840,7 @@ fun PlaylistGridCard(
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed && !reducedMotion) 0.97f else 1f,
-        animationSpec = if (reducedMotion) snap() else SonoraMotion.buttonSpring(),
+        animationSpec = if (reducedMotion) snap() else NekoMotion.buttonSpring(),
         label = "PlaylistGridCardScale",
     )
 

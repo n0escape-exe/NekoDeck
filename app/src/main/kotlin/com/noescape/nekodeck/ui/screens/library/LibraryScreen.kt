@@ -94,7 +94,7 @@ import com.noescape.nekodeck.db.entities.TagEntity
 import com.noescape.nekodeck.extensions.toEnum
 import com.noescape.nekodeck.ui.component.LocalDockScrollState
 import com.noescape.nekodeck.ui.component.TagsManagementDialog
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import com.noescape.nekodeck.ui.utils.resetHeightOffset
 import com.noescape.nekodeck.utils.dataStore
 
@@ -172,7 +172,7 @@ fun LibraryScreen(
                 if (reducedMotion) {
                     pagerState.scrollToPage(page)
                 } else {
-                    pagerState.animateScrollToPage(page, animationSpec = SonoraMotion.navigationSpring())
+                    pagerState.animateScrollToPage(page, animationSpec = NekoMotion.navigationSpring())
                 }
             }
         }
@@ -202,7 +202,7 @@ fun LibraryScreen(
         if (reducedMotion) {
             tabListState.scrollBy(delta)
         } else if (delta != 0f) {
-            tabListState.animateScrollBy(delta, SonoraMotion.settleSpring())
+            tabListState.animateScrollBy(delta, NekoMotion.settleSpring())
         }
     }
 
@@ -418,7 +418,7 @@ private fun PlaylistTagFilterChip(
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed && !reducedMotion) 0.96f else 1f,
-        animationSpec = if (reducedMotion) snap() else SonoraMotion.buttonSpring(),
+        animationSpec = if (reducedMotion) snap() else NekoMotion.buttonSpring(),
         label = "PlaylistTagFilterChipScale",
     )
     val containerColor by animateColorAsState(
@@ -428,7 +428,7 @@ private fun PlaylistTagFilterChip(
             } else {
                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
             },
-        animationSpec = if (reducedMotion) snap() else SonoraMotion.settleSpring(),
+        animationSpec = if (reducedMotion) snap() else NekoMotion.settleSpring(),
         label = "PlaylistTagFilterChipContainerColor",
     )
     val contentColor by animateColorAsState(
@@ -438,7 +438,7 @@ private fun PlaylistTagFilterChip(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-        animationSpec = if (reducedMotion) snap() else SonoraMotion.settleSpring(),
+        animationSpec = if (reducedMotion) snap() else NekoMotion.settleSpring(),
         label = "PlaylistTagFilterChipContentColor",
     )
 
@@ -498,18 +498,18 @@ private fun LibraryCategoryTab(
     val reducedMotion = LocalAnimationsDisabled.current
     val scale = animateFloatAsState(
         targetValue = if (isPressed && !reducedMotion) 0.96f else 1f,
-        animationSpec = if (reducedMotion) snap() else SonoraMotion.buttonSpring(),
+        animationSpec = if (reducedMotion) snap() else NekoMotion.buttonSpring(),
         label = "libraryFilterPress",
     )
     val colors = MaterialTheme.colorScheme
     val containerColor by animateColorAsState(
         targetValue = if (selected) colors.primaryContainer else Color.Transparent,
-        animationSpec = if (reducedMotion) snap() else SonoraMotion.settleSpring(),
+        animationSpec = if (reducedMotion) snap() else NekoMotion.settleSpring(),
         label = "libraryCategoryContainer",
     )
     val contentColor by animateColorAsState(
         targetValue = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-        animationSpec = if (reducedMotion) snap() else SonoraMotion.settleSpring(),
+        animationSpec = if (reducedMotion) snap() else NekoMotion.settleSpring(),
         label = "libraryCategoryContent",
     )
 

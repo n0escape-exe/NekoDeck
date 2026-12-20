@@ -91,7 +91,7 @@ import com.noescape.nekodeck.ui.component.LocalMenuState
 import com.noescape.nekodeck.ui.component.NekoDeckWelcome
 import com.noescape.nekodeck.ui.component.ReportDockScrollTop
 import com.noescape.nekodeck.ui.component.MenuState
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import com.noescape.nekodeck.ui.utils.SnapLayoutInfoProvider
 import com.noescape.nekodeck.utils.rememberPreference
 import com.noescape.nekodeck.viewmodels.HomeViewModel
@@ -824,7 +824,7 @@ private fun LazyItemScope.homeItemMotion(animationsDisabled: Boolean): Modifier 
     } else {
         Modifier.animateItem(
             fadeInSpec = tween(durationMillis = 160),
-            placementSpec = SonoraMotion.navigationSpring(),
+            placementSpec = NekoMotion.navigationSpring(),
             fadeOutSpec = null,
         )
     }

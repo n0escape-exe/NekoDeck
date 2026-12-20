@@ -23,7 +23,7 @@ import androidx.navigation.NavController
 import com.noescape.nekodeck.LocalAnimationsDisabled
 import com.noescape.nekodeck.db.entities.Album
 import com.noescape.nekodeck.ui.theme.LocalVisualEffects
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import com.noescape.nekodeck.ui.theme.VisualEffects
 import com.noescape.nekodeck.ui.utils.navigateToAlbum
 
@@ -75,9 +75,9 @@ internal fun Modifier.libraryAlbumArtwork(sharedKey: String?): Modifier {
         this@libraryAlbumArtwork.sharedBounds(
             sharedContentState = rememberSharedContentState(sharedKey),
             animatedVisibilityScope = visibilityScope,
-            enter = fadeIn(SonoraMotion.settleSpring()),
-            exit = fadeOut(SonoraMotion.settleSpring()),
-            boundsTransform = { _, _ -> SonoraMotion.sharedElementSpring() },
+            enter = fadeIn(NekoMotion.settleSpring()),
+            exit = fadeOut(NekoMotion.settleSpring()),
+            boundsTransform = { _, _ -> NekoMotion.sharedElementSpring() },
         )
     }
 }

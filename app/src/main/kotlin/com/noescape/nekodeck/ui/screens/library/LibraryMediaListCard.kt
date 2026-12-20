@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.noescape.nekodeck.LocalAnimationsDisabled
 import com.noescape.nekodeck.R
 import com.noescape.nekodeck.ui.component.ItemThumbnail
-import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.NekoMotion
 
 @Composable
 fun LibraryMediaListCard(
@@ -69,7 +69,7 @@ fun LibraryMediaListCard(
     val scale by
         animateFloatAsState(
             targetValue = if (isPressed && !reducedMotion) 0.97f else 1f,
-            animationSpec = if (reducedMotion) snap() else SonoraMotion.buttonSpring(),
+            animationSpec = if (reducedMotion) snap() else NekoMotion.buttonSpring(),
             label = "LibraryMediaListCardScale",
         )
 
