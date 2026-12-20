@@ -106,6 +106,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.noescape.nekodeck.LocalPlayerAwareWindowInsets
 import com.noescape.nekodeck.R
+import com.noescape.nekodeck.ui.component.NekoStatusPill
 import com.noescape.nekodeck.constants.CustomThemeColorKey
 import com.noescape.nekodeck.constants.DynamicThemeKey
 import com.noescape.nekodeck.ui.component.IconButton
@@ -994,10 +995,10 @@ fun PalettePickerScreen(navController: NavController) {
                 if (imported != null) {
                     val name = ThemeSeedPaletteCodec.extractNameFromJsonOrNull(text)
                     onCustomThemeColorChange(ThemeSeedPaletteCodec.encodeForPreference(imported, name))
-                    Toast.makeText(context, context.getString(R.string.theme_import_success), Toast.LENGTH_SHORT).show()
+                    NekoStatusPill.success(context.getString(R.string.theme_import_success))
                     navController.navigate("settings/appearance/theme_creator")
                 } else {
-                    Toast.makeText(context, context.getString(R.string.theme_import_failed), Toast.LENGTH_SHORT).show()
+                    NekoStatusPill.failure(context.getString(R.string.theme_import_failed))
                 }
             }
         }
@@ -1117,7 +1118,7 @@ fun ThemeCreatorScreen(navController: NavController) {
     fun applyThemeToPrefs() {
         setDynamicThemeEnabled(false)
         setCustomThemeValue(ThemeSeedPaletteCodec.encodeForPreference(currentPalette, themeName.takeIf { it.isNotBlank() }))
-        Toast.makeText(context, context.getString(R.string.theme_applied), Toast.LENGTH_SHORT).show()
+        NekoStatusPill.success(context.getString(R.string.theme_applied))
     }
 
     val exportLauncher =
@@ -1135,9 +1136,9 @@ fun ThemeCreatorScreen(navController: NavController) {
                         }.isSuccess
                     }
                 if (ok) {
-                    Toast.makeText(context, context.getString(R.string.theme_export_success), Toast.LENGTH_SHORT).show()
+                    NekoStatusPill.success(context.getString(R.string.theme_export_success))
                 } else {
-                    Toast.makeText(context, context.getString(R.string.theme_export_failed), Toast.LENGTH_SHORT).show()
+                    NekoStatusPill.failure(context.getString(R.string.theme_export_failed))
                 }
             }
         }
@@ -1161,7 +1162,7 @@ fun ThemeCreatorScreen(navController: NavController) {
                     val name = ThemeSeedPaletteCodec.extractNameFromJsonOrNull(text)
                     setDynamicThemeEnabled(false)
                     setCustomThemeValue(ThemeSeedPaletteCodec.encodeForPreference(importedPalette, name))
-                    Toast.makeText(context, context.getString(R.string.theme_import_success), Toast.LENGTH_SHORT).show()
+                    NekoStatusPill.success(context.getString(R.string.theme_import_success))
                 } else {
                     importErrorText = text.take(1200)
                     showImportErrorDialog = true

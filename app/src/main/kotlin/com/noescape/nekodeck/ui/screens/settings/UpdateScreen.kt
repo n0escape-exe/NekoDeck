@@ -107,6 +107,7 @@ import kotlinx.coroutines.launch
 import com.noescape.nekodeck.BuildConfig
 import com.noescape.nekodeck.LocalPlayerAwareWindowInsets
 import com.noescape.nekodeck.R
+import com.noescape.nekodeck.ui.component.NekoStatusPill
 import com.noescape.nekodeck.ui.component.BottomSheetPage
 import com.noescape.nekodeck.ui.component.BottomSheetPageState
 import com.noescape.nekodeck.ui.component.IconButton
@@ -246,8 +247,9 @@ fun UpdateScreen(
                             updateDownloadProgress = progress.fraction
                         }.onSuccess {
                             showUpdateDownloadDialog = false
-                            snackbarHostState.showSnackbar(
+                            NekoStatusPill.success(
                                 context.getString(R.string.download_complete),
+                                icon = R.drawable.download,
                             )
                         }.onFailure { error ->
                             showUpdateDownloadDialog = false

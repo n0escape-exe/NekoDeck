@@ -78,6 +78,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.noescape.nekodeck.LocalPlayerAwareWindowInsets
 import com.noescape.nekodeck.R
+import com.noescape.nekodeck.ui.component.NekoStatusPill
 import com.noescape.nekodeck.backup.ScheduledBackupFrequency
 import com.noescape.nekodeck.constants.ImportSourcePriorityKey
 import com.noescape.nekodeck.db.entities.Song
@@ -104,6 +105,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+
+private const val BACKUP_STATUS_KEY = "backup"
 
 private val CSV_MIME_TYPES =
     arrayOf(
@@ -145,9 +148,24 @@ fun BackupAndRestore(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    LaunchedEffect(backupRestoreProgress) {
+        val progress = backupRestoreProgress ?: return@LaunchedEffect
+        NekoStatusPill.pending(
+            title = progress.title,
+            subtitle = progress.step,
+            icon = R.drawable.backup,
+            progress = if (progress.indeterminate) null else progress.percent / 100f,
+            key = BACKUP_STATUS_KEY,
+        )
+    }
+
     LaunchedEffect(Unit) {
-        viewModel.backupEvent.collect { message ->
-            snackbarHostState.showSnackbar(message)
+        viewModel.backupEvent.collect { event ->
+            if (event.success) {
+                NekoStatusPill.success(event.message, icon = R.drawable.backup, key = BACKUP_STATUS_KEY)
+            } else {
+                NekoStatusPill.failure(event.message, key = BACKUP_STATUS_KEY)
+            }
         }
     }
 

@@ -802,4 +802,9 @@
     <string name="android_auto_settings_update_failed">Could not update Android Auto settings</string>
     <string name="android_auto_for_you">For You</string>
     <string name="android_auto_library">Library</string>
+    <string name="status_downloaded">Downloaded</string>
+    <string name="status_download_failed">Download failed</string>
+    <string name="status_added_to_liked">Added to Liked songs</string>
+    <string name="status_removed_from_liked">Removed from Liked songs</string>
+    <string name="status_view">View</string>
 </resources>

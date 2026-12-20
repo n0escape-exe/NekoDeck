@@ -261,6 +261,7 @@ import com.noescape.nekodeck.sponsorblock.SponsorBlockPlaybackController
 import com.noescape.nekodeck.storage.StorageFolderKind
 import com.noescape.nekodeck.storage.StorageLocationRepository
 import com.noescape.nekodeck.together.TogetherPlaybackSync
+import com.noescape.nekodeck.ui.component.NekoStatusPill
 import com.noescape.nekodeck.ui.screens.settings.DiscordPresenceManager
 import com.noescape.nekodeck.ui.screens.settings.ListenBrainzManager
 import com.noescape.nekodeck.utils.CoilBitmapLoader
@@ -6612,6 +6613,15 @@ class MusicService :
                                         ?: return@withTransaction null
                                 currentSongEntity.song.toggleLike()
                             } ?: return@withLock null
+                        NekoStatusPill.success(
+                            title =
+                                getString(
+                                    if (requestedSong.liked) R.string.status_added_to_liked else R.string.status_removed_from_liked,
+                                ),
+                            subtitle = requestedSong.title,
+                            icon = R.drawable.favorite,
+                            key = "like:${requestedSong.id}:${requestedSong.liked}",
+                        )
                         syncUtils.likeSong(requestedSong)
                     } ?: return@launch
                 val song =

@@ -89,6 +89,7 @@ import com.noescape.nekodeck.LocalDatabase
 import com.noescape.nekodeck.LocalDownloadUtil
 import com.noescape.nekodeck.LocalPlayerConnection
 import com.noescape.nekodeck.R
+import com.noescape.nekodeck.ui.component.NekoStatusPill
 import com.noescape.nekodeck.constants.ArchiveTuneCanvasKey
 import com.noescape.nekodeck.constants.AodModeEnabledKey
 import com.noescape.nekodeck.constants.ArtistSeparatorsKey
@@ -238,7 +239,7 @@ fun PlayerMenu(
                     playlistNames.size == 1 -> context.getString(R.string.added_to_playlist, playlistNames.first())
                     else -> context.getString(R.string.added_to_n_playlists, playlistNames.size)
                 }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            NekoStatusPill.success(message, icon = R.drawable.playlist_add)
         },
     )
 
@@ -867,6 +868,7 @@ fun PlayerMenu(
                                             downloadRequest,
                                             false,
                                         )
+                                        NekoStatusPill.trackDownload(mediaMetadata.id, mediaMetadata.title, mediaMetadata.thumbnailUrl)
                                     },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             )

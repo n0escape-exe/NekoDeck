@@ -61,6 +61,7 @@ import com.noescape.nekodeck.LocalDownloadUtil
 import com.noescape.nekodeck.LocalPlayerConnection
 import com.noescape.nekodeck.LocalSyncUtils
 import com.noescape.nekodeck.R
+import com.noescape.nekodeck.ui.component.NekoStatusPill
 import com.noescape.nekodeck.db.entities.PlaylistSongMap
 import com.noescape.nekodeck.db.entities.Song
 import com.noescape.nekodeck.extensions.toMediaItem
@@ -171,7 +172,7 @@ fun SelectionSongMenu(
                         context.getString(R.string.added_n_songs_to_n_playlists, songCount, playlistNames.size)
                     }
                 }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            NekoStatusPill.success(message, icon = R.drawable.playlist_add)
         },
     )
 
@@ -697,7 +698,7 @@ fun SelectionMediaMetadataMenu(
                         context.getString(R.string.added_n_songs_to_n_playlists, songCount, playlistNames.size)
                     }
                 }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            NekoStatusPill.success(message, icon = R.drawable.playlist_add)
         },
     )
 

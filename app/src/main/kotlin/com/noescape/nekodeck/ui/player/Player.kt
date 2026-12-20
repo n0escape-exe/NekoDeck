@@ -173,6 +173,7 @@ import com.noescape.nekodeck.LocalAnimationsDisabled
 import com.noescape.nekodeck.LocalDownloadUtil
 import com.noescape.nekodeck.LocalPlayerConnection
 import com.noescape.nekodeck.R
+import com.noescape.nekodeck.ui.component.NekoStatusPill
 import com.noescape.nekodeck.canvas.CanvasPlaybackRequest
 import com.noescape.nekodeck.ui.utils.navigateToAlbum
 import com.noescape.nekodeck.ui.utils.navigateToArtist
@@ -224,7 +225,6 @@ import com.noescape.nekodeck.ui.screens.buildLoginRoute
 import com.noescape.nekodeck.ui.screens.settings.DarkMode
 import com.noescape.nekodeck.ui.theme.PlayerDarkAccent
 import com.noescape.nekodeck.ui.theme.PlayerColorExtractor
-import android.widget.Toast
 import com.materialkolor.ktx.toHct
 import com.materialkolor.ktx.toColor
 import com.noescape.nekodeck.ui.utils.highRes
@@ -924,7 +924,7 @@ fun BottomSheetPlayer(
                 } else {
                     context.getString(R.string.added_to_n_playlists, playlistNames.size)
                 }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            NekoStatusPill.success(message, icon = R.drawable.playlist_add)
             showChoosePlaylistDialog = false
         },
     )

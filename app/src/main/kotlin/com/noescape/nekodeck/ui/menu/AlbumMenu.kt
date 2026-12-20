@@ -12,7 +12,6 @@ package com.noescape.nekodeck.ui.menu
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.res.Configuration
-import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -79,6 +78,7 @@ import com.noescape.nekodeck.LocalDatabase
 import com.noescape.nekodeck.LocalDownloadUtil
 import com.noescape.nekodeck.LocalPlayerConnection
 import com.noescape.nekodeck.R
+import com.noescape.nekodeck.ui.component.NekoStatusPill
 import com.noescape.nekodeck.constants.ArtistSeparatorsKey
 import com.noescape.nekodeck.constants.ListItemHeight
 import com.noescape.nekodeck.constants.ListThumbnailSize
@@ -254,7 +254,7 @@ fun AlbumMenu(
                         context.getString(R.string.added_n_songs_to_n_playlists, songCount, playlistNames.size)
                     }
                 }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            NekoStatusPill.success(message, icon = R.drawable.playlist_add)
         },
     )
 

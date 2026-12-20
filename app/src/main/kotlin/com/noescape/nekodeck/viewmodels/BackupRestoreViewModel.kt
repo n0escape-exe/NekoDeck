@@ -81,6 +81,11 @@ import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlin.system.exitProcess
 
+data class BackupEvent(
+    val message: String,
+    val success: Boolean,
+)
+
 data class BackupRestoreProgressUi(
     val title: String,
     val step: String,
@@ -263,8 +268,8 @@ class BackupRestoreViewModel
         private val _backupRestoreProgress = MutableStateFlow<BackupRestoreProgressUi?>(null)
         val backupRestoreProgress: StateFlow<BackupRestoreProgressUi?> = _backupRestoreProgress.asStateFlow()
 
-        private val _backupEvent = MutableSharedFlow<String>(extraBufferCapacity = 1)
-        val backupEvent: SharedFlow<String> = _backupEvent.asSharedFlow()
+        private val _backupEvent = MutableSharedFlow<BackupEvent>(extraBufferCapacity = 1)
+        val backupEvent: SharedFlow<BackupEvent> = _backupEvent.asSharedFlow()
 
         private val _scheduledBackupState = MutableStateFlow<ScheduledBackupScreenState>(ScheduledBackupScreenState.Loading)
         val scheduledBackupState: StateFlow<ScheduledBackupScreenState> = _scheduledBackupState.asStateFlow()
@@ -468,13 +473,13 @@ class BackupRestoreViewModel
                         }
 
                         val msg = context.getString(R.string.backup_create_success)
-                        _backupEvent.tryEmit(msg)
+                        _backupEvent.tryEmit(BackupEvent(msg, success = true))
                     } catch (cancellation: CancellationException) {
                         throw cancellation
                     } catch (exception: Exception) {
                         reportException(exception)
                         val msg = exception.message ?: context.getString(R.string.backup_create_failed)
-                        _backupEvent.tryEmit(msg)
+                        _backupEvent.tryEmit(BackupEvent(msg, success = false))
                     } finally {
                         _backupRestoreProgress.value = null
                     }

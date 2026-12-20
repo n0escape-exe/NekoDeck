@@ -296,6 +296,7 @@ import com.noescape.nekodeck.ui.component.DISMISSED_ANCHOR
 import com.noescape.nekodeck.ui.component.EXPANDED_ANCHOR
 import com.noescape.nekodeck.ui.component.DockScrollState
 import com.noescape.nekodeck.ui.component.FloatingNavigationToolbar
+import com.noescape.nekodeck.ui.component.NekoStatusPillHost
 import com.noescape.nekodeck.ui.component.LocalDockScrollState
 import com.noescape.nekodeck.ui.component.IconButton
 import com.noescape.nekodeck.ui.component.LocalBottomSheetPageState
@@ -2416,6 +2417,34 @@ class MainActivity : ComponentActivity() {
                                                     navigationBarMode = navigationBarMode,
                                                 )
                                             }
+
+                                            val statusPillTopAnchored by remember(playerBottomSheetState) {
+                                                derivedStateOf { playerBottomSheetState.progress > 0.5f }
+                                            }
+                                            NekoStatusPillHost(
+                                                bottomAnchor = {
+                                                    val occupied =
+                                                        if (playerBottomSheetState.isDismissed) {
+                                                            bottomInset +
+                                                                if (playerBottomSheetState.collapsedBound > collapsedMiniPlayerBound) dockSpace else 0.dp
+                                                        } else {
+                                                            playerBottomSheetState.value
+                                                        }
+                                                    occupied + 12.dp
+                                                },
+                                                topAnchor = topInset + 8.dp,
+                                                topAnchored = statusPillTopAnchored,
+                                                onOpenDownloads = { inProgress ->
+                                                    if (playerBottomSheetState.isExpandedOrExpanding) {
+                                                        playerBottomSheetState.collapse(
+                                                            if (disableAnimations) snap() else spring(),
+                                                        )
+                                                    }
+                                                    navController.navigate(
+                                                        if (inProgress) "auto_playlist/downloaded?tab=progress" else "auto_playlist/downloaded",
+                                                    )
+                                                },
+                                            )
 
                                             if (!dockInViewport) return@Box
 
