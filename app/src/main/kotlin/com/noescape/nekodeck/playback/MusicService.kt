@@ -1168,8 +1168,8 @@ class MusicService :
         val state = player.playbackState
         return player.mediaItemCount > 0 &&
             player.currentMediaItem != null &&
-            state != Player.STATE_IDLE &&
-            state != Player.STATE_ENDED
+            state != Player.STATE_ENDED &&
+            (state != Player.STATE_IDLE || (waitingForNetworkConnection.value && player.playWhenReady))
     }
 
     private fun stopForegroundAndSelf() {
@@ -1405,17 +1405,7 @@ class MusicService :
         scope.launch {
             connectivityObserver.networkStatus.collect { isConnected ->
                 isNetworkConnected.value = isConnected
-                if (isConnected && waitingForNetworkConnection.value) {
-                    waitingForNetworkConnection.value = false
-                    if (player.currentMediaItem != null && player.playWhenReady &&
-                        player.playbackState == Player.STATE_IDLE
-                    ) {
-                        if (!preparePlaybackFromSnapshot(capturePlaybackRecoverySnapshot())) {
-                            player.prepare()
-                        }
-                        player.play()
-                    }
-                }
+                if (isConnected) resumeAfterNetworkWait()
             }
         }
 
@@ -2500,19 +2490,8 @@ class MusicService :
             return
         }
 
-        player.playWhenReady = false
-        player.prepare()
         player.seekTo(mediaItemIndex, playbackPosition)
-        delay(AUDIO_ROUTE_RECOVERY_RESUME_DELAY_MS)
-
-        if (
-            shouldResumePlayback &&
-            player.currentMediaItem != null &&
-            player.playbackState != Player.STATE_ENDED &&
-            requestAudioFocus()
-        ) {
-            player.playWhenReady = true
-        }
+        player.prepare()
     }
 
     private suspend fun rebindAudioEffectsAfterRouteChange() {
@@ -3702,6 +3681,15 @@ class MusicService :
 
     private fun waitOnNetworkError() {
         waitingForNetworkConnection.value = true
+        if (isNetworkCurrentlyConnected()) resumeAfterNetworkWait()
+    }
+
+    private fun resumeAfterNetworkWait() {
+        if (!waitingForNetworkConnection.value) return
+        waitingForNetworkConnection.value = false
+        if (player.currentMediaItem != null && player.playWhenReady && player.playbackState == Player.STATE_IDLE) {
+            preparePlaybackFromSnapshot(capturePlaybackRecoverySnapshot())
+        }
     }
 
     private fun skipOnError() {
@@ -8091,7 +8079,8 @@ class MusicService :
                 waitOnNetworkError()
                 return
             }
-            if (cacheBypassMediaIds.add(currentMediaId)) {
+            if (playbackStreamRecoveryTracker.registerRetryAttempt(currentMediaId)) {
+                val firstCacheBypass = cacheBypassMediaIds.add(currentMediaId)
                 Timber.tag("MusicService").w(
                     error,
                     "Retrying %s from the network after a cache or truncated stream failure",
@@ -8099,11 +8088,13 @@ class MusicService :
                 )
                 resolveAudioStream.invalidate(currentMediaId)
                 YTPlayerUtils.invalidateCachedStreamUrls(currentMediaId)
-                withContext(Dispatchers.IO) {
-                    try {
-                        playerCache.removeResource(currentMediaId)
-                    } catch (failure: IOException) {
-                        Timber.tag("MusicService").w(failure, "Failed to remove damaged streaming cache for %s", currentMediaId)
+                if (firstCacheBypass) {
+                    withContext(Dispatchers.IO) {
+                        try {
+                            playerCache.removeResource(currentMediaId)
+                        } catch (failure: IOException) {
+                            Timber.tag("MusicService").w(failure, "Failed to remove damaged streaming cache for %s", currentMediaId)
+                        }
                     }
                 }
                 if (player.currentMediaItem?.mediaId != currentMediaId || player.playerError !== error) return
@@ -8111,6 +8102,7 @@ class MusicService :
                 player.stop()
                 if (preparePlaybackFromSnapshot(retrySnapshot)) return
             }
+            isSilentStreamRecoveryActive.value = false
             if (dataStore.get(AutoSkipNextOnErrorKey, false)) skipOnError() else stopOnError()
             return
         }
@@ -9514,7 +9506,6 @@ class MusicService :
         const val AUDIO_ROUTE_CHANGE_DEBOUNCE_MS = 350L
         const val AUDIO_EFFECT_ROUTE_REBIND_DELAY_MS = 200L
         const val AUDIO_ROUTE_RECOVERY_MIN_INTERVAL_MS = 1_500L
-        const val AUDIO_ROUTE_RECOVERY_RESUME_DELAY_MS = 150L
         const val DEVICE_MUTE_PLAYBACK_NOTICE_INTERVAL_MS = 1_200L
         const val MIN_AUDIO_FOCUS_VOLUME_FACTOR = 0.2f
         const val MIN_AUDIO_NORMALIZATION_FACTOR = 0.25f
