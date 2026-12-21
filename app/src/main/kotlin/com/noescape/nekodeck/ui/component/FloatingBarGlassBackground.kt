@@ -141,7 +141,7 @@ fun FloatingBarGlassBackground(
                 .hazeGlass(
                     input = hazeInput,
                     style = glassStyle,
-                    performanceMode = HazePerformanceMode.Adaptive,
+                    performanceMode = HazePerformanceMode.Performance,
                     expandLayerBounds = false,
                 ).border(1.dp, edgeColor, shape),
     )
