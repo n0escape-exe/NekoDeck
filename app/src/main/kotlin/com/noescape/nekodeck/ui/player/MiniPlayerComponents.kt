@@ -516,11 +516,11 @@ private fun MiniPlayerTransportButton(
 private fun MiniPlayerTransportControls(
     isPlaying: Boolean,
     playbackState: Int,
-    canSkipPrevious: Boolean,
     canSkipNext: Boolean,
     playerConnection: PlayerConnection,
     colors: MiniPlayerContentColors,
     glassBackground: Boolean,
+    compact: Boolean,
 ) {
     val onNext = remember(playerConnection) { { playerConnection.seekToNext() } }
     val onPlayPause =
@@ -556,14 +556,16 @@ private fun MiniPlayerTransportControls(
             glassBackground = glassBackground,
         )
 
-        MiniPlayerTransportButton(
-            iconResId = R.drawable.skip_next,
-            contentDescription = stringResource(R.string.next),
-            onClick = onNext,
-            enabled = canSkipNext,
-            colors = colors,
-            glassBackground = glassBackground,
-        )
+        if (!compact) {
+            MiniPlayerTransportButton(
+                iconResId = R.drawable.skip_next,
+                contentDescription = stringResource(R.string.next),
+                onClick = onNext,
+                enabled = canSkipNext,
+                colors = colors,
+                glassBackground = glassBackground,
+            )
+        }
     }
 }
 
@@ -574,12 +576,12 @@ fun NewMiniPlayerContent(
     playerConnection: PlayerConnection,
     colors: MiniPlayerContentColors,
     glassBackground: Boolean,
+    compact: Boolean,
 ) {
     val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
     val playbackState by playerConnection.playbackState.collectAsStateWithLifecycle()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
     val togetherSessionState by playerConnection.service.togetherSessionState.collectAsStateWithLifecycle()
-    val canSkipPrevious by playerConnection.canSkipPrevious.collectAsStateWithLifecycle()
     val canSkipNext by playerConnection.canSkipNext.collectAsStateWithLifecycle()
 
     val isLoading = playbackState == Player.STATE_BUFFERING
@@ -649,7 +651,7 @@ fun NewMiniPlayerContent(
                 )
             } ?: Spacer(Modifier.weight(1f))
 
-            if (togetherSessionState.isConnectedToSession) {
+            if (!compact && togetherSessionState.isConnectedToSession) {
                 Surface(
                     shape = CircleShape,
                     color = colors.togetherContainer,
@@ -671,11 +673,11 @@ fun NewMiniPlayerContent(
             MiniPlayerTransportControls(
                 isPlaying = isPlaying,
                 playbackState = playbackState,
-                canSkipPrevious = canSkipPrevious,
                 canSkipNext = canSkipNext,
                 playerConnection = playerConnection,
                 colors = colors,
                 glassBackground = glassBackground,
+                compact = compact,
             )
         }
     }

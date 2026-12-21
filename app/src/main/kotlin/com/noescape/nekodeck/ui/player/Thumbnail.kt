@@ -450,6 +450,13 @@ fun Thumbnail(
                                             scaleX = artworkScale
                                             scaleY = artworkScale
                                         }
+                                        .then(
+                                            if (page.slotKey == "current") {
+                                                Modifier.playerLyricsCardSource(thumbnailCornerRadius.dp)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
                                         .clip(artworkShape)
                                         .nekodeckGlassRim(artworkShape, width = 1.2.dp, intensity = 1.0f),
                             ) {

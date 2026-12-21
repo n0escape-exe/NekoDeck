@@ -110,8 +110,8 @@ fun FloatingBarGlassBackground(
     val glassTintBase = if (isDarkSurface) Color(0xFF121212) else Color(0xFFFAFAFA)
     val tintAlpha =
         when {
-            artworkGlass -> 0.28f
-            else -> 0.38f
+            artworkGlass -> 0.23f
+            else -> 0.30f
         }
     val glassStyle =
         remember(glassShape, glassTintBase, isDarkSurface, artworkGlass, scrim, tintAlpha, dispersionMode) {
@@ -120,14 +120,14 @@ fun FloatingBarGlassBackground(
                 backgroundColor(glassTintBase.copy(alpha = 0.06f))
                 tint(glassTintBase.copy(alpha = tintAlpha))
                 optics(
-                    refractionStrength = 0.76f,
-                    refractionDisplacement = 10.dp,
-                    blurRadius = 7.dp,
-                    refractionProfile = RefractionProfile.Edge(10.dp),
+                    refractionStrength = 0.95f,
+                    refractionDisplacement = 22.dp,
+                    blurRadius = 5.dp,
+                    refractionProfile = RefractionProfile.Edge(20.dp),
                 )
                 chromaticAberrationMode(dispersionMode)
-                chromaticAberrationStrength(if (artworkGlass) 0.42f else 0.32f)
-                chromaMultiplier(1.22f)
+                chromaticAberrationStrength(if (artworkGlass) 0.50f else 0.40f)
+                chromaMultiplier(1.28f)
                 contrast(0.05f)
                 specularIntensity(if (artworkGlass) 0.72f else 0.62f)
                 edgeShadow(scrim.copy(alpha = if (isDarkSurface) 0.16f else 0.08f))

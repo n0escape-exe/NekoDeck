@@ -2759,7 +2759,9 @@ private fun V8Artwork(
                         scaleX = scale
                         scaleY = scale
                         alpha = if (hideCover()) 0f else 1f
-                    }.shadow(
+                    }
+                    .playerLyricsCardSource(FullSharedCoverRadius)
+                    .shadow(
                         elevation = shadowElevation,
                         shape = artworkShape,
                         ambientColor = Color.Black.copy(alpha = 0.45f),
@@ -4058,6 +4060,7 @@ private fun V9Artwork(
         modifier =
             modifier
                 .then(baseModifier)
+                .playerLyricsCardSource(36.dp)
                 .clip(RoundedCornerShape(36.dp))
                 .background(placeholderColor),
     ) {
@@ -5441,6 +5444,7 @@ private fun EditorialDieCutArt(
                     scaleX = artScale.value
                     scaleY = artScale.value
                 }
+                .playerLyricsCardSource(artSize / 2)
                 .clip(dieCutShape)
                 .background(accent),
             contentAlignment = Alignment.Center

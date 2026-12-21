@@ -22,10 +22,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -94,6 +92,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
@@ -106,10 +105,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
@@ -184,8 +187,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.noescape.nekodeck.constants.BackdropBlurAmountKey
 import com.noescape.nekodeck.constants.BackdropEnabledKey
 import com.noescape.nekodeck.constants.BlurRadiusKey
-import com.noescape.nekodeck.constants.ColorOsContentRevealProgress
-import com.noescape.nekodeck.constants.colorOsOpenSpring
+import com.noescape.nekodeck.ui.theme.NekoMotion
 import com.noescape.nekodeck.constants.DarkModeKey
 import com.noescape.nekodeck.ui.theme.LocalVisualEffects
 import com.noescape.nekodeck.ui.theme.VisualEffects
@@ -334,6 +336,7 @@ fun BottomSheetPlayer(
     navigationBarMode: NavigationBarMode = NavigationBarMode.CONNECTED,
     canvasViewModel: CanvasPlaybackViewModel = hiltViewModel(),
     immersivePlayerViewModel: ImmersivePlayerViewModel = hiltViewModel(),
+    inlineDock: @Composable (player: @Composable (Modifier, Boolean) -> Unit) -> Unit = { it(Modifier, false) },
 ) {
     val context = LocalContext.current
     val menuState = LocalMenuState.current
@@ -1177,14 +1180,18 @@ fun BottomSheetPlayer(
         backHandlerEnabled = false,
         collapsedContent = {
             CompositionLocalProvider(LocalPlayerCoverTransition provides coverTransition) {
-                MiniPlayer(
-                    position = position,
-                    duration = duration,
-                    hazeState = hazeState,
-                    pureBlack = pureBlack,
-                    navigationProximityProvider = navigationProximityProvider,
-                    navigationBarMode = navigationBarMode,
-                )
+                inlineDock { playerModifier, compact ->
+                    MiniPlayer(
+                        position = position,
+                        duration = duration,
+                        hazeState = hazeState,
+                        modifier = playerModifier,
+                        pureBlack = pureBlack,
+                        navigationProximityProvider = navigationProximityProvider,
+                        navigationBarMode = navigationBarMode,
+                        compact = compact,
+                    )
+                }
             }
         },
     ) {
@@ -1322,9 +1329,23 @@ fun BottomSheetPlayer(
             }
         }
 
-// distance
-
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val lyricsProgress = animateFloatAsState(
+            targetValue = if (isLyricsScreenVisible) 1f else 0f,
+            animationSpec = if (reduceMotion) snap() else NekoMotion.navigationSpring(),
+            label = "playerLyricsCard",
+        )
+        val lyricsCardSource = if (reduceMotion) {
+            null
+        } else {
+            val visible by rememberUpdatedState(isLyricsScreenVisible)
+            remember(playerDesignStyle, lyricsProgress) {
+                PlayerLyricsCardSource {
+                    val fraction = lyricsProgress.value
+                    if (visible) fraction < 1f else fraction > 0f
+                }
+            }
+        }
+        PlayerLyricsCardLayout(lyricsCardSource) {
             if (maxWidth > maxHeight) {
                 if (playerDesignStyle == PlayerDesignStyle.V5) {
                     val littleBackground = MaterialTheme.colorScheme.primaryContainer
@@ -2010,7 +2031,10 @@ fun BottomSheetPlayer(
             TextBackgroundColor = TextBackgroundColor,
             textButtonColor = textButtonColor,
             iconButtonColor = iconButtonColor,
-            onShowLyrics = { isLyricsScreenVisible = true },
+            onShowLyrics = {
+                queueSheetState.collapseSoft()
+                isLyricsScreenVisible = true
+            },
             onShowKaraoke = { isKaraokeScreenVisible = true },
             pureBlack = pureBlack,
         )
@@ -2018,6 +2042,8 @@ fun BottomSheetPlayer(
         mediaMetadata?.let { metadata ->
             PlayerLyricsTransition(
                 visible = isLyricsScreenVisible,
+                progress = lyricsProgress,
+                cardSource = lyricsCardSource,
                 backHandlerEnabled = isLyricsScreenVisible && state.isExpandedOrExpanding,
                 mediaMetadata = metadata,
                 navController = navController,
@@ -2229,9 +2255,54 @@ private fun PlayerCoverOverlay(transition: PlayerCoverTransition) {
     }
 }
 
+private val LocalPlayerLyricsCardSource = compositionLocalOf<PlayerLyricsCardSource?> { null }
+
+private data class PlayerLyricsCardPlacement(
+    val coordinates: LayoutCoordinates,
+    val cornerRadius: androidx.compose.ui.unit.Dp,
+    val heightFraction: Float,
+    val artwork: GraphicsLayer,
+)
+
+@Stable
+private class PlayerLyricsCardSource(val capturing: () -> Boolean) {
+    var placement by mutableStateOf<PlayerLyricsCardPlacement?>(null)
+}
+
+@Composable
+internal fun Modifier.playerLyricsCardSource(
+    cornerRadius: androidx.compose.ui.unit.Dp = 0.dp,
+    heightFraction: Float = 1f,
+): Modifier {
+    val source = LocalPlayerLyricsCardSource.current ?: return this
+    val artwork = rememberGraphicsLayer()
+    return onGloballyPositioned {
+        source.placement = PlayerLyricsCardPlacement(it, cornerRadius, heightFraction, artwork)
+    }.drawWithContent {
+        if (source.capturing()) {
+            artwork.record { this@drawWithContent.drawContent() }
+            drawLayer(artwork)
+        } else {
+            drawContent()
+        }
+    }
+}
+
+@Composable
+private fun PlayerLyricsCardLayout(
+    source: PlayerLyricsCardSource?,
+    content: @Composable BoxWithConstraintsScope.() -> Unit,
+) {
+    CompositionLocalProvider(LocalPlayerLyricsCardSource provides source) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize(), content = content)
+    }
+}
+
 @Composable
 private fun PlayerLyricsTransition(
     visible: Boolean,
+    progress: State<Float>,
+    cardSource: PlayerLyricsCardSource?,
     backHandlerEnabled: Boolean,
     mediaMetadata: MediaMetadata,
     navController: NavController,
@@ -2242,52 +2313,90 @@ private fun PlayerLyricsTransition(
     modifier: Modifier = Modifier,
 ) {
     val animationsDisabled = LocalAnimationsDisabled.current
-    val progress = animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = when {
-            animationsDisabled -> snap()
-            visible -> LyricsOpenSpring
-            else -> LyricsCloseSpring
-        },
-        label = "playerLyricsTransition",
-    )
-    val keepContent by remember(progress) { derivedStateOf { progress.value > 0.001f } }
-    val revealContent by remember(progress) { derivedStateOf { progress.value >= ColorOsContentRevealProgress } }
-    val shellColor = MaterialTheme.colorScheme.surface
+    val contentFadeStart = 0.42f
+    val keepContent by remember(progress) { derivedStateOf { progress.value > 0f } }
+    if (!visible && !keepContent) return
 
-    if (visible || keepContent) {
-        Box(
-            modifier = modifier.fillMaxSize().drawBehind {
-                drawRect(Color.Black, alpha = 0.24f * progress.value.coerceIn(0f, 1f))
+    val revealContent by remember(progress) {
+        derivedStateOf { progress.value >= contentFadeStart }
+    }
+    val shellColor = MaterialTheme.colorScheme.surface
+    var hostCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val cardClip = if (animationsDisabled) null else remember { Path() }
+
+    Box(
+        modifier = modifier.fillMaxSize().then(
+            if (cardClip == null) {
+                Modifier
+            } else {
+                Modifier
+                    .onGloballyPositioned { hostCoordinates = it }
+                    .drawWithContent {
+                        val fraction = progress.value.coerceIn(0f, 1f)
+                        if (fraction == 1f) {
+                            drawContent()
+                        } else if (fraction > 0f) {
+                            val host = hostCoordinates
+                            val placement = cardSource?.placement
+                            val source = placement?.coordinates
+                            val start =
+                                if (host?.isAttached == true && source?.isAttached == true) {
+                                    host.localBoundingBoxOf(source, clipBounds = false).takeUnless { it.isEmpty }
+                                } else {
+                                    null
+                                }
+                            val bounds = Rect(
+                                lerp(start?.left ?: 12.dp.toPx(), 0f, fraction),
+                                lerp(start?.top ?: size.height * 0.16f, 0f, fraction),
+                                lerp(start?.right ?: (size.width - 12.dp.toPx()), size.width, fraction),
+                                lerp(
+                                    start?.let { it.top + it.height * (placement?.heightFraction ?: 1f) } ?: size.height,
+                                    size.height,
+                                    fraction,
+                                ),
+                            )
+                            val startRadius = placement?.cornerRadius?.takeIf { start != null } ?: 32.dp
+                            val corner = CornerRadius(startRadius.toPx() * (1f - fraction))
+                            drawRect(Color.Black, alpha = 0.24f * fraction)
+                            cardClip.reset()
+                            cardClip.addRoundRect(RoundRect(bounds, corner))
+                            clipPath(cardClip) {
+                                val artwork = placement?.artwork
+                                if (start != null && artwork != null && artwork.size.width > 0 && artwork.size.height > 0) {
+                                    val artworkHeight = artwork.size.height * placement.heightFraction
+                                    val zoom = maxOf(bounds.width / artwork.size.width, bounds.height / artworkHeight)
+                                    translate(
+                                        left = bounds.center.x - artwork.size.width * zoom / 2f,
+                                        top = bounds.center.y - artworkHeight * zoom / 2f,
+                                    ) {
+                                        scale(zoom, zoom, pivot = Offset.Zero) { drawLayer(artwork) }
+                                    }
+                                    drawRect(shellColor, alpha = ((fraction - 0.16f) / 0.69f).coerceIn(0f, 1f))
+                                } else {
+                                    drawRect(shellColor, alpha = fraction)
+                                }
+                                if (revealContent) this@drawWithContent.drawContent()
+                            }
+                        }
+                    }
             },
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    translationY = size.height * 0.16f * (1f - progress.value.coerceIn(0f, 1f))
-                }.drawBehind {
-                    val remaining = 1f - progress.value.coerceIn(0f, 1f)
-                    val inset = 12.dp.toPx() * remaining
-                    drawRoundRect(
-                        shellColor,
-                        topLeft = Offset(inset, 0f),
-                        size = androidx.compose.ui.geometry.Size((size.width - 2f * inset).coerceAtLeast(0f), size.height),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(32.dp.toPx() * remaining),
-                    )
-                },
-            ) {
-                if (revealContent) {
-                    LyricsScreen(
-                        mediaMetadata = mediaMetadata,
-                        onBackClick = onDismiss,
-                        navController = navController,
-                        lyricsSyncOffset = lyricsSyncOffset,
-                        entranceProgress = progress,
-                        onLyricsSyncOffsetChange = onLyricsSyncOffsetChange,
-                        onQueueClick = onQueueClick,
-                        backHandlerEnabled = backHandlerEnabled,
-                    )
-                }
-            }
+        ),
+    ) {
+        LyricsScreen(
+            mediaMetadata = mediaMetadata,
+            onBackClick = onDismiss,
+            navController = navController,
+            lyricsSyncOffset = lyricsSyncOffset,
+            entranceProgress = progress,
+            onLyricsSyncOffsetChange = onLyricsSyncOffsetChange,
+            onQueueClick = onQueueClick,
+            backHandlerEnabled = backHandlerEnabled,
+            modifier = if (animationsDisabled) Modifier else Modifier.graphicsLayer {
+                alpha = ((progress.value - contentFadeStart) / (1f - contentFadeStart)).coerceIn(0f, 1f)
+            },
+        )
+        if (!animationsDisabled && !revealContent) {
+            Box(Modifier.matchParentSize().consumeUnhandledPointerInput())
         }
     }
 }
@@ -2296,9 +2405,6 @@ private data class PlayerArtworkPalette(
     val colors: List<Color>,
     val editorialSeeds: Pair<Color, Color>?,
 )
-
-private val LyricsOpenSpring = colorOsOpenSpring<Float>()
-private val LyricsCloseSpring = spring<Float>(dampingRatio = 1f, stiffness = 600f)
 
 @Composable
 private fun V8PlayerBackdrop(

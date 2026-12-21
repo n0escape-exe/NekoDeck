@@ -86,6 +86,7 @@ import com.noescape.nekodeck.ui.component.fadingMarquee
 import com.noescape.nekodeck.canvas.CanvasVideo
 import com.noescape.nekodeck.ui.player.LandscapePlayerControls
 import com.noescape.nekodeck.ui.player.CanvasArtworkPlayer
+import com.noescape.nekodeck.ui.player.playerLyricsCardSource
 import com.noescape.nekodeck.ui.player.rememberOfflineArtworkImageRequest
 import com.noescape.nekodeck.utils.makeTimeString
 
@@ -506,6 +507,7 @@ private fun ImmersiveBackdrop(
                 Modifier
                     .size(width = artWidth, height = artHeight)
                     .align(Alignment.TopStart)
+                    .playerLyricsCardSource()
                     .graphicsLayer {
                         compositingStrategy = CompositingStrategy.Offscreen
                     }.drawWithContent {

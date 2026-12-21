@@ -277,7 +277,10 @@ internal fun SlantPlayerContent(
                 }
             },
             label = "slantArtwork",
-            modifier = Modifier.fillMaxSize().clip(slashShape),
+            modifier = Modifier
+                .fillMaxSize()
+                .playerLyricsCardSource(heightFraction = maxOf(SlantLeftFraction, SlantRightFraction))
+                .clip(slashShape),
         ) { url ->
             AsyncImage(
                 model = url,

@@ -74,6 +74,7 @@ fun MiniPlayer(
     pureBlack: Boolean,
     navigationProximityProvider: () -> Float = { 0f },
     navigationBarMode: NavigationBarMode = NavigationBarMode.CONNECTED,
+    compact: Boolean = false,
 ) {
     NewMiniPlayer(
         position = position,
@@ -83,6 +84,7 @@ fun MiniPlayer(
         pureBlack = pureBlack,
         navigationProximityProvider = navigationProximityProvider,
         navigationBarMode = navigationBarMode,
+        compact = compact,
     )
 }
 
@@ -95,6 +97,7 @@ private fun NewMiniPlayer(
     pureBlack: Boolean,
     navigationProximityProvider: () -> Float,
     navigationBarMode: NavigationBarMode,
+    compact: Boolean,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val context = LocalContext.current
@@ -200,7 +203,7 @@ private fun NewMiniPlayer(
             useArtworkBackground = shouldUseArtworkBackground && backgroundPalette != null,
         )
     val miniPlayerShape = MaterialTheme.shapes.large
-    val constrainToNavigationWidth by remember {
+    val constrainToNavigationWidth by remember(navigationProximityProvider) {
         derivedStateOf { navigationProximityProvider() > 0f }
     }
 
@@ -241,6 +244,7 @@ private fun NewMiniPlayer(
                 playerConnection = playerConnection,
                 colors = contentColors,
                 glassBackground = effectiveBackgroundStyle == MiniPlayerBackgroundStyle.GLASS,
+                compact = compact,
             )
         }
     }

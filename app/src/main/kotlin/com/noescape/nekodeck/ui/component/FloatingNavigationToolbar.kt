@@ -19,14 +19,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -49,24 +53,100 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import com.noescape.nekodeck.LocalAnimationsDisabled
+import com.noescape.nekodeck.constants.MiniPlayerHeight
 import com.noescape.nekodeck.constants.NavigationBarBackgroundStyle
 import com.noescape.nekodeck.constants.NavigationBarHeight
+import com.noescape.nekodeck.constants.NavigationBarHorizontalPadding
 import com.noescape.nekodeck.constants.NavigationBarMaxWidth
 import com.noescape.nekodeck.constants.NavigationBarMode
 import com.noescape.nekodeck.ui.screens.Screens
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 
+private val InlineTabSize = 48.dp
+private val InlineTabGap = 8.dp
+
+@Composable
+internal fun InlinePlayerDock(
+    collapseFraction: () -> Float,
+    pureBlack: Boolean,
+    backgroundStyle: NavigationBarBackgroundStyle,
+    hazeState: HazeState,
+    isSelected: (Screens) -> Boolean,
+    onItemClick: (Screens, Boolean) -> Unit,
+    player: @Composable (Modifier, Boolean) -> Unit,
+) {
+    val compact by remember(collapseFraction) { derivedStateOf { collapseFraction() > 0.5f } }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(MiniPlayerHeight)
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
+    ) {
+        player(
+            Modifier.layout { measurable, constraints ->
+                val side = ((InlineTabSize + InlineTabGap).toPx() * collapseFraction()).roundToInt()
+                val placeable = measurable.measure(constraints.offset(horizontal = -2 * side))
+                layout(placeable.width + 2 * side, placeable.height) {
+                    placeable.placeRelative(side, 0)
+                }
+            },
+            compact,
+        )
+        if (compact) {
+            val colors = MaterialTheme.colorScheme
+            val isDark = pureBlack || colors.surface.luminance() < 0.5f
+            for (screen in InlineTabs) {
+                val selected = isSelected(screen)
+                NekoDeckDockSurface(
+                    backgroundStyle = backgroundStyle,
+                    hazeState = hazeState,
+                    shape = CapsuleShape,
+                    pureBlack = pureBlack,
+                    isDark = isDark,
+                    modifier = Modifier
+                        .align(if (screen == Screens.Home) Alignment.CenterStart else Alignment.CenterEnd)
+                        .padding(horizontal = NavigationBarHorizontalPadding)
+                        .size(InlineTabSize)
+                        .graphicsLayer {
+                            alpha = ((collapseFraction() - 0.5f) * 2f).coerceIn(0f, 1f)
+                            scaleX = 0.86f + 0.14f * alpha
+                            scaleY = scaleX
+                        }
+                        .clip(CapsuleShape)
+                        .selectable(selected = selected, role = Role.Tab) { onItemClick(screen, selected) },
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(if (selected) screen.iconIdActive else screen.iconIdInactive),
+                            contentDescription = stringResource(screen.titleId),
+                            tint = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val InlineTabs = listOf(Screens.Home, Screens.Search)
 private val DockInset = 4.dp
 private val CapsuleShape = RoundedCornerShape(percent = 50)
 private val GlassEdgeWidth = 0.5.dp

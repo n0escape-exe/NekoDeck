@@ -296,6 +296,7 @@ import com.noescape.nekodeck.ui.component.DISMISSED_ANCHOR
 import com.noescape.nekodeck.ui.component.EXPANDED_ANCHOR
 import com.noescape.nekodeck.ui.component.DockScrollState
 import com.noescape.nekodeck.ui.component.FloatingNavigationToolbar
+import com.noescape.nekodeck.ui.component.InlinePlayerDock
 import com.noescape.nekodeck.ui.component.NekoStatusPillHost
 import com.noescape.nekodeck.ui.component.LocalDockScrollState
 import com.noescape.nekodeck.ui.component.IconButton
@@ -362,6 +363,13 @@ import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.days
+
+private val SettingsNavigationSlide = tween<IntOffset>(durationMillis = 260)
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.involvesSettings(): Boolean =
+    initialState.destination.route.isSettingsRoute() || targetState.destination.route.isSettingsRoute()
+
+private fun String?.isSettingsRoute(): Boolean = this == "settings" || this?.startsWith("settings/") == true
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -1200,10 +1208,8 @@ class MainActivity : ComponentActivity() {
                     val navVisibleHeight = NavigationBarHeight
                     val dockSpace = navVisibleHeight + floatingBarsBottomPadding
                     val dockRouteActive = shouldShowNavigationBar && !useRail
-                    val canHideDock = dockRouteActive &&
-                        (currentRoute == Screens.Home.route || currentRoute == Screens.Library.route)
-                    val dockScrollState = remember(navBackStackEntry, canHideDock, density) {
-                        if (canHideDock) DockScrollState(with(density) { 12.dp.toPx() }) else null
+                    val dockScrollState = remember(navBackStackEntry, dockRouteActive, density) {
+                        if (dockRouteActive) DockScrollState(with(density) { 12.dp.toPx() }) else null
                     }
                     val collapsedMiniPlayerBound = bottomInset + MiniPlayerBottomSpacing + MiniPlayerHeight
 
@@ -1216,10 +1222,11 @@ class MainActivity : ComponentActivity() {
                             expandedBound = maxHeight,
                             playerMotion = true,
                         )
-                    val dockInViewport by remember(useRail, playerBottomSheetState, collapsedMiniPlayerBound) {
+                    val dockInViewport by remember(useRail, dockRouteActive, playerBottomSheetState, collapsedMiniPlayerBound) {
                         derivedStateOf {
                             !useRail &&
-                                playerBottomSheetState.collapsedBound > collapsedMiniPlayerBound &&
+                                (playerBottomSheetState.collapsedBound > collapsedMiniPlayerBound ||
+                                    (dockRouteActive && playerBottomSheetState.isDismissed)) &&
                                 playerBottomSheetState.progress < 1f
                         }
                     }
@@ -1227,7 +1234,7 @@ class MainActivity : ComponentActivity() {
                         topAppBarOverflowExpanded
                     val captureDockBackdrop = visualEffects != VisualEffects.Tonal &&
                         !playerBottomSheetState.isExpanded &&
-                        ((dockInViewport && dockUsesBackdrop) ||
+                        ((dockUsesBackdrop && (dockInViewport || (dockRouteActive && !playerBottomSheetState.isDismissed))) ||
                             (!playerBottomSheetState.isDismissed && when (miniPlayerBackgroundStyle) {
                                 MiniPlayerBackgroundStyle.ACRYLIC, MiniPlayerBackgroundStyle.BLUR, MiniPlayerBackgroundStyle.GLASS -> true
                                 else -> false
@@ -2407,6 +2414,31 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
 
+                                            val inlineCollapseFraction = remember(dockRouteActive, navigationProximityProvider, playerBottomSheetState) {
+                                                {
+                                                    if (dockRouteActive) {
+                                                        (1f - navigationProximityProvider()) *
+                                                            (1f - playerBottomSheetState.progress.coerceIn(0f, 1f))
+                                                    } else {
+                                                        0f
+                                                    }
+                                                }
+                                            }
+                                            val isNavigationItemSelected: (Screens) -> Boolean = { screen ->
+                                                navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true
+                                            }
+                                            val onDockItemClick: (Screens, Boolean) -> Unit = { screen, isSelected ->
+                                                val wasPlayerActive = playerBottomSheetState.isExpandedOrExpanding
+                                                if (wasPlayerActive) {
+                                                    playerBottomSheetState.collapse(
+                                                        if (disableAnimations) snap() else spring(),
+                                                    )
+                                                }
+                                                if (!wasPlayerActive || !isSelected) {
+                                                    handlePrimaryNavigationClick(screen, isSelected)
+                                                }
+                                            }
+
                                             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides playerBackDispatcherOwner) {
                                                 BottomSheetPlayer(
                                                     state = playerBottomSheetState,
@@ -2415,6 +2447,21 @@ class MainActivity : ComponentActivity() {
                                                     pureBlack = pureBlack,
                                                     navigationProximityProvider = navigationProximityProvider,
                                                     navigationBarMode = navigationBarMode,
+                                                    inlineDock = { player ->
+                                                        InlinePlayerDock(
+                                                            collapseFraction = inlineCollapseFraction,
+                                                            pureBlack = pureBlack,
+                                                            backgroundStyle = if (navigationBarMode == NavigationBarMode.APPLE_MUSIC) {
+                                                                NavigationBarBackgroundStyle.GLASS
+                                                            } else {
+                                                                navigationBarBackgroundStyle
+                                                            },
+                                                            hazeState = floatingBarsHazeState,
+                                                            isSelected = isNavigationItemSelected,
+                                                            onItemClick = onDockItemClick,
+                                                            player = player,
+                                                        )
+                                                    },
                                                 )
                                             }
 
@@ -2426,7 +2473,7 @@ class MainActivity : ComponentActivity() {
                                                     val occupied =
                                                         if (playerBottomSheetState.isDismissed) {
                                                             bottomInset +
-                                                                if (playerBottomSheetState.collapsedBound > collapsedMiniPlayerBound) dockSpace else 0.dp
+                                                                if (dockInViewport) dockSpace else 0.dp
                                                         } else {
                                                             playerBottomSheetState.value
                                                         }
@@ -2455,10 +2502,16 @@ class MainActivity : ComponentActivity() {
                                                     Modifier
                                                         .align(Alignment.BottomCenter)
                                                         .height(navSlideDistance)
-                                                        .offset {
+                                                        .graphicsLayer {
+                                                            val proximity =
+                                                                if (dockRouteActive && playerBottomSheetState.isDismissed) {
+                                                                    1f
+                                                                } else {
+                                                                    navigationProximityProvider()
+                                                                }
                                                             val sheetPresence = 1f - playerBottomSheetState.progress.coerceIn(0f, 1f)
-                                                            val hiddenFraction = 1f - navigationProximityProvider() * sheetPresence
-                                                            IntOffset(x = 0, y = (navSlideDistance * hiddenFraction).roundToPx())
+                                                            alpha = proximity * proximity * sheetPresence
+                                                            translationY = (1f - alpha) * 12.dp.toPx()
                                                         },
                                             ) {
                                                 FloatingNavigationToolbar(
@@ -2476,21 +2529,8 @@ class MainActivity : ComponentActivity() {
                                                                 end = NavigationBarHorizontalPadding,
                                                                 bottom = bottomInset + floatingBarsBottomPadding,
                                                             ).height(navVisibleHeight),
-                                                    isSelected = { screen ->
-                                                        navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } ==
-                                                            true
-                                                    },
-                                                    onItemClick = { screen, isSelected ->
-                                                        val wasPlayerActive = playerBottomSheetState.isExpandedOrExpanding
-                                                        if (wasPlayerActive) {
-                                                            playerBottomSheetState.collapse(
-                                                                if (disableAnimations) snap() else spring(),
-                                                            )
-                                                        }
-                                                        if (!wasPlayerActive || !isSelected) {
-                                                            handlePrimaryNavigationClick(screen, isSelected)
-                                                        }
-                                                    },
+                                                    isSelected = isNavigationItemSelected,
+                                                    onItemClick = onDockItemClick,
                                                     onSearchItemDoubleClick = {
                                                         searchSource = SearchSource.ONLINE
                                                         openSearch()
@@ -2533,6 +2573,8 @@ class MainActivity : ComponentActivity() {
                                             {
                                                 if (disableAnimations) {
                                                     EnterTransition.None
+                                                } else if (involvesSettings()) {
+                                                    slideInHorizontally(SettingsNavigationSlide) { -it }
                                                 } else if ((
                                                         navigationItems.fastAny { it.route == initialState.destination.route } ||
                                                             initialState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true
@@ -2556,6 +2598,8 @@ class MainActivity : ComponentActivity() {
                                             {
                                                 if (disableAnimations) {
                                                     ExitTransition.None
+                                                } else if (involvesSettings()) {
+                                                    slideOutHorizontally(SettingsNavigationSlide) { it }
                                                 } else if ((
                                                         navigationItems.fastAny { it.route == initialState.destination.route } ||
                                                             initialState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true
@@ -2588,6 +2632,8 @@ class MainActivity : ComponentActivity() {
                                             enterTransition = {
                                                 if (disableAnimations) {
                                                     EnterTransition.None
+                                                } else if (involvesSettings()) {
+                                                    slideInHorizontally(SettingsNavigationSlide) { it }
                                                 } else if (initialState.destination.route in topLevelScreens &&
                                                     targetState.destination.route in topLevelScreens
                                                 ) {
@@ -2603,6 +2649,8 @@ class MainActivity : ComponentActivity() {
                                             exitTransition = {
                                                 if (disableAnimations) {
                                                     ExitTransition.None
+                                                } else if (involvesSettings()) {
+                                                    slideOutHorizontally(SettingsNavigationSlide) { -it }
                                                 } else if (initialState.destination.route in topLevelScreens &&
                                                     targetState.destination.route in topLevelScreens
                                                 ) {
@@ -2620,7 +2668,9 @@ class MainActivity : ComponentActivity() {
                                             popEnterTransition = backEnterTransition,
                                             popExitTransition = backExitTransition,
                                             predictivePopEnterTransition = { _ ->
-                                                if (targetState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true) {
+                                                if (!involvesSettings() &&
+                                                    targetState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true
+                                                ) {
                                                     if (disableAnimations) {
                                                         EnterTransition.None
                                                     } else if (initialState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true) {
@@ -2633,7 +2683,9 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             },
                                             predictivePopExitTransition = { _ ->
-                                                if (initialState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true) {
+                                                if (!involvesSettings() &&
+                                                    initialState.destination.route?.startsWith(OnlineSearchResultRoutePrefix) == true
+                                                ) {
                                                     if (disableAnimations) ExitTransition.None else fadeOut(tween(200))
                                                 } else {
                                                     backExitTransition()
