@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.BottomSheetDefaults
@@ -76,6 +77,7 @@ import com.noescape.nekodeck.R
 import com.noescape.nekodeck.ui.component.contourGlow
 import com.noescape.nekodeck.utils.joinByBullet
 import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.ReorderableLazyListState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Composable
@@ -118,8 +120,8 @@ fun QueueScreen(
         val currentIndex = remember(model.entries) { model.entries.values.indexOfFirst { it.current } }
         val listState = rememberLazyListState()
         val reorderable = rememberReorderableLazyListState(listState) { from, to ->
-            val source = from.key as? String
-            val target = to.key as? String
+            val source = (from.key as? String)?.takeUnless { it.startsWith(QueueSectionKeyPrefix) }
+            val target = (to.key as? String)?.takeUnless { it.startsWith(QueueSectionKeyPrefix) }
             if (source != null && target != null) onAction(QueueAction.Drag(source, target))
         }
         LaunchedEffect(reorderable.isAnyItemDragging) {
@@ -128,7 +130,10 @@ fun QueueScreen(
         LaunchedEffect(visible) {
             if (visible) {
                 val index = model.entries.values.indexOfFirst { it.current }
-                if (index >= 0) listState.scrollToItem(index + if (scrollingHeader) 1 else 0)
+                if (index >= 0) {
+                    val headers = (if (scrollingHeader) 1 else 0) + (if (index > 0) 1 else 0)
+                    listState.scrollToItem(index + headers)
+                }
             }
         }
         Scaffold(
@@ -167,63 +172,117 @@ fun QueueScreen(
                             }
                         }
                     }
-                    itemsIndexed(model.entries.values, key = { _, row -> row.id }, contentType = { _, row -> if (row.current) "queue_current" else "queue_song" }) { index, entry ->
-                        ReorderableItem(
-                            reorderable,
-                            key = entry.id,
-                            modifier = Modifier.padding(vertical = if (entry.current) 4.dp else 0.dp),
-                        ) { dragging ->
-                            val swipe = rememberSwipeToDismissBoxState(positionalThreshold = { it * 0.8f })
-                            LaunchedEffect(swipe.currentValue) {
-                                if (swipe.currentValue != SwipeToDismissBoxValue.Settled) onAction(QueueAction.Remove(entry.id))
-                            }
-                            val handle = if (model.locked) Modifier else Modifier.draggableHandle()
-                            val previousId = model.entries.values.getOrNull(index - 1)?.id
-                            val nextId = model.entries.values.getOrNull(index + 1)?.id
-                            val playing = entry.current && model.playing
-                            val liked = entry.current && model.liked
-                            val selecting = model.selectionCount > 0
-                            val controls = remember(playing, liked, model.locked, selecting, previousId, nextId) {
-                                QueueRowControls(playing, liked, model.locked, selecting, previousId, nextId)
-                            }
-                            val groupIndex = when {
-                                entry.current -> 0
-                                currentIndex < 0 || index < currentIndex -> index
-                                else -> index - currentIndex - 1
-                            }
-                            val groupCount = when {
-                                entry.current -> 1
-                                currentIndex < 0 -> model.entries.values.size
-                                index < currentIndex -> currentIndex
-                                else -> model.entries.values.size - currentIndex - 1
-                            }
-                            val content: @Composable () -> Unit = remember(entry, groupIndex, groupCount, controls, dragging, pureBlack, visible, onAction, handle) {
-                                { QueueSongRow(entry, groupIndex, groupCount, controls, dragging, pureBlack, visible, onAction, handle) }
-                            }
-                            if (model.locked || model.selectionCount > 0 || dragging) content()
-                            else SwipeToDismissBox(
-                                state = swipe,
-                                backgroundContent = {
-                                    if (swipe.dismissDirection != SwipeToDismissBoxValue.Settled) {
-                                        Box(
-                                            modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.large)
-                                                .background(MaterialTheme.colorScheme.errorContainer).padding(16.dp),
-                                            contentAlignment = if (swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd) {
-                                                Alignment.CenterStart
-                                            } else {
-                                                Alignment.CenterEnd
-                                            },
-                                        ) {
-                                            Icon(painterResource(R.drawable.delete), null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                                        }
-                                    }
-                                },
-                            ) { content() }
+                    val entries = model.entries.values
+                    val entryItem: @Composable LazyItemScope.(Int, QueueEntryUi) -> Unit = { index, entry ->
+                        QueueEntryRow(reorderable, model, entries, currentIndex, index, entry, pureBlack, visible, onAction)
+                    }
+                    if (currentIndex > 0) {
+                        item(key = QueueSectionKeyPrefix + "history", contentType = "queue_section") {
+                            QueueSectionTitle(stringResource(R.string.history))
                         }
+                    }
+                    itemsIndexed(
+                        entries.subList(0, (currentIndex + 1).coerceAtLeast(0)),
+                        key = { _, row -> row.id },
+                        contentType = { _, row -> if (row.current) "queue_current" else "queue_song" },
+                    ) { index, entry ->
+                        entryItem(index, entry)
+                    }
+                    if (currentIndex >= 0 && currentIndex < entries.lastIndex) {
+                        item(key = QueueSectionKeyPrefix + "up_next", contentType = "queue_section") {
+                            QueueSectionTitle(stringResource(R.string.queue_up_next))
+                        }
+                    }
+                    val upcomingStart = (currentIndex + 1).coerceAtLeast(0)
+                    itemsIndexed(
+                        entries.subList(upcomingStart, entries.size),
+                        key = { _, row -> row.id },
+                        contentType = { _, row -> if (row.current) "queue_current" else "queue_song" },
+                    ) { offset, entry ->
+                        entryItem(upcomingStart + offset, entry)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun QueueSectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp),
+    )
+}
+
+private const val QueueSectionKeyPrefix = "queue_section_"
+
+@Composable
+private fun LazyItemScope.QueueEntryRow(
+    reorderable: ReorderableLazyListState,
+    model: QueueUiModel,
+    entries: List<QueueEntryUi>,
+    currentIndex: Int,
+    index: Int,
+    entry: QueueEntryUi,
+    pureBlack: Boolean,
+    visible: Boolean,
+    onAction: (QueueAction) -> Unit,
+) {
+    ReorderableItem(
+        reorderable,
+        key = entry.id,
+        modifier = Modifier.padding(vertical = if (entry.current) 4.dp else 0.dp),
+    ) { dragging ->
+        val swipe = rememberSwipeToDismissBoxState(positionalThreshold = { it * 0.8f })
+        LaunchedEffect(swipe.currentValue) {
+            if (swipe.currentValue != SwipeToDismissBoxValue.Settled) onAction(QueueAction.Remove(entry.id))
+        }
+        val handle = if (model.locked) Modifier else Modifier.draggableHandle()
+        val previousId = entries.getOrNull(index - 1)?.id
+        val nextId = entries.getOrNull(index + 1)?.id
+        val playing = entry.current && model.playing
+        val liked = entry.current && model.liked
+        val selecting = model.selectionCount > 0
+        val controls = remember(playing, liked, model.locked, selecting, previousId, nextId) {
+            QueueRowControls(playing, liked, model.locked, selecting, previousId, nextId)
+        }
+        val groupIndex = when {
+            entry.current -> 0
+            currentIndex < 0 || index < currentIndex -> index
+            else -> index - currentIndex - 1
+        }
+        val groupCount = when {
+            entry.current -> 1
+            currentIndex < 0 -> entries.size
+            index < currentIndex -> currentIndex
+            else -> entries.size - currentIndex - 1
+        }
+        val content: @Composable () -> Unit = remember(entry, groupIndex, groupCount, controls, dragging, pureBlack, visible, onAction, handle) {
+            { QueueSongRow(entry, groupIndex, groupCount, controls, dragging, pureBlack, visible, onAction, handle) }
+        }
+        if (model.locked || model.selectionCount > 0 || dragging) content()
+        else SwipeToDismissBox(
+            state = swipe,
+            backgroundContent = {
+                if (swipe.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.errorContainer).padding(16.dp),
+                        contentAlignment = if (swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd) {
+                            Alignment.CenterStart
+                        } else {
+                            Alignment.CenterEnd
+                        },
+                    ) {
+                        Icon(painterResource(R.drawable.delete), null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                    }
+                }
+            },
+        ) { content() }
     }
 }
 
