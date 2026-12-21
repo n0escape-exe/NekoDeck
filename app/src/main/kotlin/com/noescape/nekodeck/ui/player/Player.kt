@@ -36,6 +36,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -1346,7 +1347,13 @@ fun BottomSheetPlayer(
                 }
             }
         }
-        PlayerLyricsCardLayout(lyricsCardSource) {
+        PlayerLyricsCardLayout(
+            source = lyricsCardSource,
+            modifier = Modifier.pinchToToggleLyrics(
+                lyricsVisible = { isLyricsScreenVisible },
+                onToggle = { isLyricsScreenVisible = !isLyricsScreenVisible },
+            ),
+        ) {
             if (maxWidth > maxHeight) {
                 if (playerDesignStyle == PlayerDesignStyle.V5) {
                     val littleBackground = MaterialTheme.colorScheme.primaryContainer
@@ -2292,10 +2299,39 @@ internal fun Modifier.playerLyricsCardSource(
 @Composable
 private fun PlayerLyricsCardLayout(
     source: PlayerLyricsCardSource?,
+    modifier: Modifier = Modifier,
     content: @Composable BoxWithConstraintsScope.() -> Unit,
 ) {
     CompositionLocalProvider(LocalPlayerLyricsCardSource provides source) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize(), content = content)
+        BoxWithConstraints(modifier = modifier.fillMaxSize(), content = content)
+    }
+}
+
+@Composable
+private fun Modifier.pinchToToggleLyrics(
+    lyricsVisible: () -> Boolean,
+    onToggle: () -> Unit,
+): Modifier {
+    val visible by rememberUpdatedState(lyricsVisible)
+    val toggle by rememberUpdatedState(onToggle)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var zoom = 1f
+            var fired = false
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (!fired && event.changes.count { it.pressed } >= 2) {
+                    zoom *= event.calculateZoom()
+                    val open = visible()
+                    if ((!open && zoom < 0.8f) || (open && zoom > 1.25f)) {
+                        fired = true
+                        toggle()
+                    }
+                }
+                if (fired) event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
+        }
     }
 }
 
