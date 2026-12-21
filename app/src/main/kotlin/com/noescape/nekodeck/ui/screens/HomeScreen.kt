@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -74,6 +75,7 @@ import com.noescape.nekodeck.R
 import com.noescape.nekodeck.constants.HideExplicitKey
 import com.noescape.nekodeck.constants.QuickPicks
 import com.noescape.nekodeck.db.entities.Album
+import com.noescape.nekodeck.ui.component.RecordCrate
 import com.noescape.nekodeck.db.entities.Song
 import com.noescape.nekodeck.home.HomeAction
 import com.noescape.nekodeck.home.HomeEvent
@@ -632,17 +634,12 @@ private fun HomeContent(
                                 modifier = homeItemMotion(animationsDisabled),
                             )
                         }
-                        item(key = "home_albums", contentType = "media_shelf") {
-                            KeepListeningSection(
-                                keepListening = albums,
-                                mediaMetadata = mediaMetadata,
-                                isPlaying = isPlaying,
+                        item(key = "home_albums", contentType = "record_crate") {
+                            RecordCrate(
+                                albums = remember(albums) { albums.filterIsInstance<Album>() },
                                 navController = navController,
-                                playerConnection = playerConnection,
-                                menuState = menuState,
-                                haptic = haptic,
-                                scope = scope,
-                                modifier = homeItemMotion(animationsDisabled),
+                                orientation = Orientation.Horizontal,
+                                modifier = homeItemMotion(animationsDisabled).fillMaxWidth().height(400.dp),
                             )
                         }
                     }

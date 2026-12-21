@@ -77,6 +77,7 @@ import com.noescape.nekodeck.LocalDatabase
 import com.noescape.nekodeck.LocalPlayerAwareWindowInsets
 import com.noescape.nekodeck.LocalPlayerConnection
 import com.noescape.nekodeck.R
+import com.noescape.nekodeck.ui.component.RecordCrate
 import com.noescape.nekodeck.constants.AlbumFilter
 import com.noescape.nekodeck.constants.AlbumFilterKey
 import com.noescape.nekodeck.constants.AlbumSortDescendingKey
@@ -115,9 +116,16 @@ fun LibraryAlbumsScreen(
     val (ytmSync) = rememberPreference(YtmSyncKey, true)
 
     var isGridView by rememberSaveable { mutableStateOf(true) }
+    var isCrateView by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
-    ReportDockScrollTop { if (isGridView) !gridState.canScrollBackward else !listState.canScrollBackward }
+    ReportDockScrollTop {
+        when {
+            isCrateView -> true
+            isGridView -> !gridState.canScrollBackward
+            else -> !listState.canScrollBackward
+        }
+    }
 
     LaunchedEffect(ytmSync, filter) {
         if (ytmSync) {
@@ -329,14 +337,21 @@ fun LibraryAlbumsScreen(
                             Modifier
                                 .size(32.dp)
                                 .clip(CircleShape)
-                                .background(if (!isGridView) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                .clickable { isGridView = false },
+                                .background(if (!isGridView && !isCrateView) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                .clickable {
+                                    isGridView = false
+                                    isCrateView = false
+                                },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.queue_music),
                             contentDescription = stringResource(R.string.list_view),
-                            tint = if (!isGridView) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (!isGridView && !isCrateView) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -345,14 +360,37 @@ fun LibraryAlbumsScreen(
                             Modifier
                                 .size(32.dp)
                                 .clip(CircleShape)
-                                .background(if (isGridView) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                .clickable { isGridView = true },
+                                .background(if (isGridView && !isCrateView) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                .clickable {
+                                    isGridView = true
+                                    isCrateView = false
+                                },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.album),
                             contentDescription = stringResource(R.string.grid_view),
-                            tint = if (isGridView) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (isGridView && !isCrateView) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(if (isCrateView) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                .clickable { isCrateView = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.library_music),
+                            contentDescription = stringResource(R.string.crate_view),
+                            tint = if (isCrateView) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -363,6 +401,12 @@ fun LibraryAlbumsScreen(
 
             if (albumCollection == null) {
                 LibraryCollectionLoading(R.drawable.album, Modifier.padding(horizontal = 24.dp))
+            } else if (isCrateView && albums.isNotEmpty()) {
+                RecordCrate(
+                    albums = albums,
+                    navController = navController,
+                    modifier = Modifier.fillMaxSize().padding(bottom = playerAwareBottomPadding),
+                )
             } else if (isGridView) {
                 val gridAlbums = remember(albums) { if (albums.isEmpty()) albums else albums.subList(1, albums.size) }
                 LazyVerticalGrid(
