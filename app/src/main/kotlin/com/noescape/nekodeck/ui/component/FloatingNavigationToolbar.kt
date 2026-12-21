@@ -287,6 +287,7 @@ fun FloatingNavigationToolbar(
                             val slotHeight = size.height
                             val restFill = restingPillColor
                             val glassBorderStroke = Stroke(width = 1.dp.toPx())
+                            val innerRadius = (NavigationBarHeight / 2 - DockInset).toPx()
                             onDrawBehind {
                                 if (selectedIndex < 0 && pillMotion.isFlat) return@onDrawBehind
                                 val pos = pillMotion.position.coerceIn(0f, items.lastIndex.toFloat())
@@ -304,7 +305,8 @@ fun FloatingNavigationToolbar(
                                 val centerX = slot * slotWidth + slotWidth * 0.5f
                                 val centerY = slotHeight * 0.5f
                                 val topLeft = Offset(centerX - drawW * 0.5f, centerY - drawH * 0.5f)
-                                val corner = CornerRadius(drawH * 0.5f, drawH * 0.5f)
+                                val radius = minOf(drawH * 0.5f, innerRadius)
+                                val corner = CornerRadius(radius, radius)
 
                                 // Resting flat translucent pill.
                                 drawRoundRect(

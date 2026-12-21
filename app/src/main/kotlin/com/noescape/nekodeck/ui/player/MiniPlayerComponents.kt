@@ -378,7 +378,7 @@ private fun MiniPlayerArtwork(
     modifier: Modifier = Modifier,
 ) {
     val coverTransition = LocalPlayerCoverTransition.current
-    val coverRadius = if (coverTransition != null) MiniSharedCoverRadius else 14.dp
+    val coverRadius = MiniSharedCoverRadius
     val artworkShape = remember(coverRadius) { NekoDeckContinuousShape(coverRadius) }
     Box(
         contentAlignment = Alignment.Center,

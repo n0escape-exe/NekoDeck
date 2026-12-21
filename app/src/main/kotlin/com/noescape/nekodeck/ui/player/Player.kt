@@ -2145,7 +2145,7 @@ fun BottomSheetPlayer(
 }
 
 
-internal val MiniSharedCoverRadius = 10.dp
+internal val MiniSharedCoverRadius = 8.dp
 internal val FullSharedCoverRadius = 28.dp
 internal val LocalPlayerCoverTransition = compositionLocalOf<PlayerCoverTransition?> { null }
 
