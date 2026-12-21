@@ -99,7 +99,6 @@ import com.noescape.nekodeck.LocalDatabase
 import com.noescape.nekodeck.LocalPlayerConnection
 import com.noescape.nekodeck.R
 import com.noescape.nekodeck.constants.BlurRadiusKey
-import com.noescape.nekodeck.constants.ColorOsContentRevealProgress
 import com.noescape.nekodeck.ui.theme.LocalVisualEffects
 import com.noescape.nekodeck.ui.theme.VisualEffects
 import com.noescape.nekodeck.constants.EnableHapticFeedbackKey
@@ -148,6 +147,7 @@ internal fun LyricsScreen(
     entranceProgress: State<Float>,
     onQueueClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    headerArtworkModifier: Modifier = Modifier,
     backHandlerEnabled: Boolean = true,
     lyricsRenderViewModel: LyricsRenderViewModel = hiltViewModel(),
 ) {
@@ -388,6 +388,8 @@ internal fun LyricsScreen(
             AppleMusicTrackHeader(
                 mediaMetadata = mediaMetadata,
                 foregroundColor = foregroundColor,
+                entranceProgress = entranceProgress,
+                artworkModifier = headerArtworkModifier,
                 onMoreClick = showLyricsMenu,
                 onDismissClick = onBackClick,
                 modifier =
@@ -662,10 +664,13 @@ private fun AppleMusicGrabber(
 private fun AppleMusicTrackHeader(
     mediaMetadata: MediaMetadata,
     foregroundColor: Color,
+    entranceProgress: State<Float>,
+    artworkModifier: Modifier,
     onMoreClick: () -> Unit,
     onDismissClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val reduceMotion = LocalAnimationsDisabled.current
     val artistText =
         remember(mediaMetadata.id, mediaMetadata.artists) {
             mediaMetadata.artists.joinToString { it.name }
@@ -677,7 +682,7 @@ private fun AppleMusicTrackHeader(
     ) {
         Box(
             modifier =
-                Modifier
+                artworkModifier
                     .size(58.dp)
                     .clip(RoundedCornerShape(7.dp))
                     .background(foregroundColor.copy(alpha = 0.18f)),
@@ -702,7 +707,17 @@ private fun AppleMusicTrackHeader(
         Spacer(modifier = Modifier.width(14.dp))
 
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).then(
+                if (reduceMotion) {
+                    Modifier
+                } else {
+                    Modifier.graphicsLayer {
+                        val fraction = ((entranceProgress.value - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                        alpha = fraction
+                        translationX = -12.dp.toPx() * (1f - fraction)
+                    }
+                },
+            ),
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
@@ -803,8 +818,9 @@ private fun AppleMusicLyricsPane(
                         Modifier
                     } else {
                         Modifier.graphicsLayer {
-                            val remaining = (1f - entranceProgress.value) / (1f - ColorOsContentRevealProgress)
-                            translationY = 18.dp.toPx() * remaining.coerceIn(0f, 1f)
+                            val fraction = ((entranceProgress.value - 0.5f) / 0.5f).coerceIn(0f, 1f)
+                            alpha = fraction
+                            translationY = 28.dp.toPx() * (1f - fraction)
                         }
                     },
                 ),

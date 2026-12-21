@@ -22,6 +22,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -2267,6 +2268,7 @@ private data class PlayerLyricsCardPlacement(
 @Stable
 private class PlayerLyricsCardSource(val capturing: () -> Boolean) {
     var placement by mutableStateOf<PlayerLyricsCardPlacement?>(null)
+    var target by mutableStateOf<LayoutCoordinates?>(null)
 }
 
 @Composable
@@ -2281,7 +2283,6 @@ internal fun Modifier.playerLyricsCardSource(
     }.drawWithContent {
         if (source.capturing()) {
             artwork.record { this@drawWithContent.drawContent() }
-            drawLayer(artwork)
         } else {
             drawContent()
         }
@@ -2313,69 +2314,52 @@ private fun PlayerLyricsTransition(
     modifier: Modifier = Modifier,
 ) {
     val animationsDisabled = LocalAnimationsDisabled.current
-    val contentFadeStart = 0.42f
     val keepContent by remember(progress) { derivedStateOf { progress.value > 0f } }
     if (!visible && !keepContent) return
 
-    val revealContent by remember(progress) {
-        derivedStateOf { progress.value >= contentFadeStart }
-    }
-    val shellColor = MaterialTheme.colorScheme.surface
+    val settled by remember(progress) { derivedStateOf { progress.value >= 1f } }
     var hostCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val cardClip = if (animationsDisabled) null else remember { Path() }
+    val artworkClip = if (cardSource == null) null else remember { Path() }
 
     Box(
         modifier = modifier.fillMaxSize().then(
-            if (cardClip == null) {
+            if (artworkClip == null) {
                 Modifier
             } else {
                 Modifier
                     .onGloballyPositioned { hostCoordinates = it }
                     .drawWithContent {
+                        drawContent()
                         val fraction = progress.value.coerceIn(0f, 1f)
-                        if (fraction == 1f) {
-                            drawContent()
-                        } else if (fraction > 0f) {
-                            val host = hostCoordinates
-                            val placement = cardSource?.placement
-                            val source = placement?.coordinates
-                            val start =
-                                if (host?.isAttached == true && source?.isAttached == true) {
-                                    host.localBoundingBoxOf(source, clipBounds = false).takeUnless { it.isEmpty }
-                                } else {
-                                    null
-                                }
-                            val bounds = Rect(
-                                lerp(start?.left ?: 12.dp.toPx(), 0f, fraction),
-                                lerp(start?.top ?: size.height * 0.16f, 0f, fraction),
-                                lerp(start?.right ?: (size.width - 12.dp.toPx()), size.width, fraction),
-                                lerp(
-                                    start?.let { it.top + it.height * (placement?.heightFraction ?: 1f) } ?: size.height,
-                                    size.height,
-                                    fraction,
-                                ),
-                            )
-                            val startRadius = placement?.cornerRadius?.takeIf { start != null } ?: 32.dp
-                            val corner = CornerRadius(startRadius.toPx() * (1f - fraction))
-                            drawRect(Color.Black, alpha = 0.24f * fraction)
-                            cardClip.reset()
-                            cardClip.addRoundRect(RoundRect(bounds, corner))
-                            clipPath(cardClip) {
-                                val artwork = placement?.artwork
-                                if (start != null && artwork != null && artwork.size.width > 0 && artwork.size.height > 0) {
-                                    val artworkHeight = artwork.size.height * placement.heightFraction
-                                    val zoom = maxOf(bounds.width / artwork.size.width, bounds.height / artworkHeight)
-                                    translate(
-                                        left = bounds.center.x - artwork.size.width * zoom / 2f,
-                                        top = bounds.center.y - artworkHeight * zoom / 2f,
-                                    ) {
-                                        scale(zoom, zoom, pivot = Offset.Zero) { drawLayer(artwork) }
-                                    }
-                                    drawRect(shellColor, alpha = ((fraction - 0.16f) / 0.69f).coerceIn(0f, 1f))
-                                } else {
-                                    drawRect(shellColor, alpha = fraction)
-                                }
-                                if (revealContent) this@drawWithContent.drawContent()
+                        if (fraction <= 0f || fraction >= 1f) return@drawWithContent
+                        val host = hostCoordinates?.takeIf { it.isAttached } ?: return@drawWithContent
+                        val card = cardSource ?: return@drawWithContent
+                        val placement = card.placement ?: return@drawWithContent
+                        val source = placement.coordinates.takeIf { it.isAttached } ?: return@drawWithContent
+                        val target = card.target?.takeIf { it.isAttached } ?: return@drawWithContent
+                        val artwork = placement.artwork
+                        if (artwork.size.width <= 0 || artwork.size.height <= 0) return@drawWithContent
+                        val start = host.localBoundingBoxOf(source, clipBounds = false)
+                            .let { it.copy(bottom = it.top + it.height * placement.heightFraction) }
+                        val end = host.localBoundingBoxOf(target, clipBounds = false)
+                        val t = FastOutSlowInEasing.transform((fraction / 0.8f).coerceIn(0f, 1f))
+                        val bounds = Rect(
+                            lerp(start.left, end.left, t),
+                            lerp(start.top, end.top, t),
+                            lerp(start.right, end.right, t),
+                            lerp(start.bottom, end.bottom, t),
+                        )
+                        val corner = CornerRadius(lerp(placement.cornerRadius.toPx(), 7.dp.toPx(), t))
+                        artworkClip.reset()
+                        artworkClip.addRoundRect(RoundRect(bounds, corner))
+                        clipPath(artworkClip) {
+                            val artworkHeight = artwork.size.height * placement.heightFraction
+                            val zoom = maxOf(bounds.width / artwork.size.width, bounds.height / artworkHeight)
+                            translate(
+                                left = bounds.center.x - artwork.size.width * zoom / 2f,
+                                top = bounds.center.y - artworkHeight * zoom / 2f,
+                            ) {
+                                scale(zoom, zoom, pivot = Offset.Zero) { drawLayer(artwork) }
                             }
                         }
                     }
@@ -2392,10 +2376,19 @@ private fun PlayerLyricsTransition(
             onQueueClick = onQueueClick,
             backHandlerEnabled = backHandlerEnabled,
             modifier = if (animationsDisabled) Modifier else Modifier.graphicsLayer {
-                alpha = ((progress.value - contentFadeStart) / (1f - contentFadeStart)).coerceIn(0f, 1f)
+                alpha = (progress.value / 0.35f).coerceIn(0f, 1f)
+            },
+            headerArtworkModifier = if (cardSource == null) {
+                Modifier
+            } else {
+                Modifier
+                    .onGloballyPositioned { cardSource.target = it }
+                    .graphicsLayer {
+                        alpha = if (progress.value >= 1f || cardSource.placement == null) 1f else 0f
+                    }
             },
         )
-        if (!animationsDisabled && !revealContent) {
+        if (!animationsDisabled && !settled) {
             Box(Modifier.matchParentSize().consumeUnhandledPointerInput())
         }
     }
