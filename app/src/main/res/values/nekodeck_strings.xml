@@ -510,6 +510,8 @@
     <string name="audio_crossfade_seconds">%1$s s</string>
     <string name="crossfade_gapless_title">Skip gapless albums</string>
     <string name="crossfade_gapless_description">Do not crossfade consecutive songs from the same album.</string>
+    <string name="crossfade_smart_transitions_title">Smart transitions</string>
+    <string name="crossfade_smart_transitions_description">Start the fade when a song\'s outro goes quiet and skip silence at the start of the next song.</string>
     <string name="settings_section_player_content">Player &amp; Content</string>
     <string name="settings_appearance_subtitle">Themes, layout, and visual styles</string>
     <string name="settings_playback_title">Playback</string>

@@ -147,6 +147,7 @@ import com.noescape.nekodeck.constants.AutoStartOnBluetoothKey
 import com.noescape.nekodeck.constants.CrossfadeDurationKey
 import com.noescape.nekodeck.constants.CrossfadeEnabledKey
 import com.noescape.nekodeck.constants.CrossfadeGaplessKey
+import com.noescape.nekodeck.constants.CrossfadeSmartTransitionsKey
 import com.noescape.nekodeck.constants.DeviceMutePlaybackRecoveryVolumeKey
 import com.noescape.nekodeck.constants.DiscordShowWhenPausedKey
 import com.noescape.nekodeck.constants.DiscordTokenKey
@@ -628,6 +629,9 @@ class MusicService :
     private var crossfadeHandoffProgress = 0f
     private var crossfadePlaybackRequested = false
     private var crossfadeSuppressedMediaId: String? = null
+    private var smartTransitionsEnabled = false
+    private val primaryLevelMeter = AudioLevelMeterProcessor()
+    private var secondaryLevelMeter: AudioLevelMeterProcessor? = null
     private val secondaryCrossfadeListener =
         object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -642,6 +646,7 @@ class MusicService :
         val enabled: Boolean,
         val durationSeconds: Float,
         val gapless: Boolean,
+        val smartTransitions: Boolean,
     )
 
     private data class DiscordSyncRequest(
@@ -1248,7 +1253,7 @@ class MusicService :
             ExoPlayer
                 .Builder(this)
                 .setMediaSourceFactory(createMediaSourceFactory())
-                .setRenderersFactory(createRenderersFactory())
+                .setRenderersFactory(createRenderersFactory(primaryLevelMeter))
                 .setLoadControl(createPrimaryLoadControl())
                 .setTrackSelector(DefaultTrackSelector(this, SafeTrackSelectionFactory()))
                 .setHandleAudioBecomingNoisy(true)
@@ -1522,6 +1527,7 @@ class MusicService :
                 enabled = enabled && togetherState is com.noescape.nekodeck.together.TogetherSessionState.Idle,
                 durationSeconds = durationSeconds,
                 gapless = gapless,
+                smartTransitions = prefs[CrossfadeSmartTransitionsKey] ?: false,
             )
         }.distinctUntilChanged()
             .collectLatest(scope) { config ->
@@ -1534,6 +1540,8 @@ class MusicService :
                         .roundToLong()
                         .coerceAtLeast(0L)
                 crossfadeGapless = config.gapless
+                smartTransitionsEnabled = config.enabled && config.smartTransitions
+                primaryLevelMeter.measuring = smartTransitionsEnabled
                 if (crossfadeEnabled && crossfadeDurationMs > 0L) {
                     scheduleCrossfade()
                 } else {
@@ -2741,6 +2749,8 @@ class MusicService :
 
         val currentIndex = player.currentMediaItemIndex
         val triggerAt = duration - effectiveDuration - CROSSFADE_END_GUARD_MS
+        val outroDetector =
+            if (smartTransitionsEnabled && !player.isCurrentMediaItemLive) OutroSilenceDetector() else null
 
         crossfadeTriggerJob =
             scope.launch {
@@ -2769,13 +2779,32 @@ class MusicService :
                         return@launch
                     }
 
+                    var smartPolling = false
+                    if (outroDetector != null) {
+                        val positionMs = player.currentPosition
+                        if (!player.isPlaying) {
+                            outroDetector.reset()
+                        } else if (outroDetector.feed(
+                                primaryLevelMeter.levelDb,
+                                positionMs,
+                                duration,
+                                android.os.SystemClock.elapsedRealtime(),
+                            )
+                        ) {
+                            startCrossfade(target, effectiveDuration)
+                            return@launch
+                        }
+                        smartPolling =
+                            duration - positionMs <= OutroSilenceDetector.OUTRO_WINDOW_MS + SMART_TRANSITION_POLL_MS
+                    }
+
                     val sleepMs =
                         when {
                             remainingToTrigger > 5_000L -> 1_000L
                             remainingToTrigger > 1_000L -> 250L
                             else -> 50L
                         }.coerceAtMost(remainingToTrigger).coerceAtLeast(1L)
-                    delay(sleepMs)
+                    delay(if (smartPolling) sleepMs.coerceAtMost(SMART_TRANSITION_POLL_MS) else sleepMs)
                 }
             }
     }
@@ -2873,11 +2902,13 @@ class MusicService :
         }.getOrNull()
     }
 
-    private fun createSecondaryCrossfadePlayer(): ExoPlayer =
-        ExoPlayer
+    private fun createSecondaryCrossfadePlayer(): ExoPlayer {
+        val levelMeter = AudioLevelMeterProcessor().apply { measuring = smartTransitionsEnabled }
+        secondaryLevelMeter = levelMeter
+        return ExoPlayer
             .Builder(this)
             .setMediaSourceFactory(createMediaSourceFactory())
-            .setRenderersFactory(createRenderersFactory())
+            .setRenderersFactory(createRenderersFactory(levelMeter))
             .setLoadControl(createCrossfadeLoadControl())
             .setTrackSelector(DefaultTrackSelector(this, SafeTrackSelectionFactory()))
             .setHandleAudioBecomingNoisy(false)
@@ -2889,8 +2920,22 @@ class MusicService :
             .apply {
                 addListener(secondaryCrossfadeListener)
                 setOffloadEnabled(false)
-                skipSilenceEnabled = localPlayer.skipSilenceEnabled
+                // Smart transitions trim leading silence until the intro becomes audible.
+                skipSilenceEnabled = localPlayer.skipSilenceEnabled || levelMeter.measuring
             }
+    }
+
+    private fun endIntroSilenceTrim(
+        incomingPlayer: ExoPlayer,
+        force: Boolean,
+    ) {
+        val levelMeter = secondaryLevelMeter ?: return
+        if (!levelMeter.measuring) return
+        val audible = levelMeter.levelDb > SMART_TRANSITION_QUIET_THRESHOLD_DB
+        if (!force && !audible && incomingPlayer.currentPosition < SMART_TRANSITION_MAX_INTRO_SKIP_MS) return
+        levelMeter.measuring = false
+        incomingPlayer.skipSilenceEnabled = localPlayer.skipSilenceEnabled
+    }
 
     private fun startCrossfade(
         target: CrossfadeTarget,
@@ -2968,6 +3013,7 @@ class MusicService :
                         val nowMs = android.os.SystemClock.elapsedRealtime()
                         if (crossfadePlaybackRequested) {
                             incomingPlayer.playWhenReady = true
+                            endIntroSilenceTrim(incomingPlayer, force = false)
                             elapsedMs = (elapsedMs + (nowMs - lastTickMs)).coerceAtMost(remainingDurationMs)
                             crossfadeProgress =
                                 (elapsedMs.toFloat() / remainingDurationMs.toFloat()).coerceIn(0f, 1f)
@@ -3033,6 +3079,7 @@ class MusicService :
             return
         }
 
+        endIntroSilenceTrim(incomingPlayer, force = true)
         val incomingPosition = incomingPlayer.currentPosition.coerceAtLeast(0L)
         val shouldContinuePlayback = crossfadePlaybackRequested
 
@@ -3292,6 +3339,7 @@ class MusicService :
     }
 
     private fun releaseSecondaryCrossfadePlayer() {
+        secondaryLevelMeter = null
         val playerToRelease = secondaryCrossfadePlayer ?: return
         secondaryCrossfadePlayer = null
         secondaryCrossfadeTarget = null
@@ -8757,7 +8805,7 @@ class MusicService :
             ).setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
-    private fun createRenderersFactory() =
+    private fun createRenderersFactory(levelMeter: AudioLevelMeterProcessor) =
         object : DefaultRenderersFactory(this) {
             override fun buildAudioRenderers(
                 context: Context,
@@ -8801,7 +8849,7 @@ class MusicService :
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                 .setAudioProcessorChain(
                     DefaultAudioSink.DefaultAudioProcessorChain(
-                        arrayOf(vocalReducerProcessor),
+                        arrayOf(vocalReducerProcessor, levelMeter),
                         SilenceSkippingAudioProcessor(
                             1_500_000L,
                             0.35f,
@@ -9534,6 +9582,8 @@ class MusicService :
         const val CROSSFADE_MIN_BUFFER_MS = 15_000
         const val CROSSFADE_MAX_BUFFER_MS = 45_000
         const val CROSSFADE_FRAME_MS = 32L
+        const val SMART_TRANSITION_POLL_MS = 100L
+        const val SMART_TRANSITION_MAX_INTRO_SKIP_MS = 10_000L
         const val MIN_AUDIBLE_EFFECTIVE_VOLUME = 0.01f
         const val STUCK_MUTED_VOLUME_EPSILON = 0.001f
         const val AUDIBLE_PLAYBACK_VOLUME_CHECK_MS = 2_000L

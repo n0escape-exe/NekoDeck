@@ -48,6 +48,7 @@ import com.noescape.nekodeck.constants.AutoStartOnBluetoothKey
 import com.noescape.nekodeck.constants.CrossfadeDurationKey
 import com.noescape.nekodeck.constants.CrossfadeEnabledKey
 import com.noescape.nekodeck.constants.CrossfadeGaplessKey
+import com.noescape.nekodeck.constants.CrossfadeSmartTransitionsKey
 import com.noescape.nekodeck.constants.DeviceMutePlaybackRecoveryVolumeKey
 import com.noescape.nekodeck.constants.ExternalDownloaderEnabledKey
 import com.noescape.nekodeck.constants.ExternalDownloaderPackageKey
@@ -235,6 +236,11 @@ fun PlayerSettings(navController: NavController) {
             CrossfadeGaplessKey,
             defaultValue = true,
         )
+    val (crossfadeSmartTransitions, onCrossfadeSmartTransitionsChange) =
+        rememberPreference(
+            CrossfadeSmartTransitionsKey,
+            defaultValue = false,
+        )
 
     val (artistSeparators, onArtistSeparatorsChange) =
         rememberPreference(
@@ -389,6 +395,18 @@ fun PlayerSettings(navController: NavController) {
                         onCheckedChange = onCrossfadeGaplessChange,
                         isEnabled = crossfadeEnabled,
                     )
+                }
+
+                if (crossfadeEnabled) {
+                    item {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.crossfade_smart_transitions_title)) },
+                            description = stringResource(R.string.crossfade_smart_transitions_description),
+                            icon = { Icon(painterResource(R.drawable.auto_awesome), null) },
+                            checked = crossfadeSmartTransitions,
+                            onCheckedChange = onCrossfadeSmartTransitionsChange,
+                        )
+                    }
                 }
 
                 item {
