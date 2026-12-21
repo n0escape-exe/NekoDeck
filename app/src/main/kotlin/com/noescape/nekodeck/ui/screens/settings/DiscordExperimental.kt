@@ -108,7 +108,6 @@ fun DiscordExperimental(navController: NavController) {
                     PaddingValues(
                         bottom = inner.calculateBottomPadding() + 80.dp,
                     ),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item {
                     PreferenceGroup(title = stringResource(R.string.translator_options)) {

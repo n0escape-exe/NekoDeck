@@ -72,7 +72,7 @@ fun InternetWarningBox(modifier: Modifier = Modifier) {
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = SettingsDimensions.ScreenHorizontalPadding, vertical = 8.dp),
         shape = RoundedCornerShape(SettingsDimensions.BannerCardCornerRadius),
         colors =
             CardDefaults.cardColors(

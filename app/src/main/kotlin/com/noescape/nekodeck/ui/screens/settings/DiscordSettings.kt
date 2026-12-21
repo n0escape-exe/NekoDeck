@@ -444,10 +444,9 @@ fun DiscordSettings(navController: NavController) {
                     ),
             contentPadding =
                 PaddingValues(
-                    top = innerPadding.calculateTopPadding() + 16.dp,
+                    top = innerPadding.calculateTopPadding(),
                     bottom = 32.dp,
                 ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
                 PreferenceGroup(title = stringResource(R.string.account)) {
@@ -656,6 +655,7 @@ fun DiscordSettings(navController: NavController) {
             }
 
             item {
+                Spacer(Modifier.height(SettingsDimensions.SectionSpacing))
                 RichPresence(
                     song = song,
                     currentPlaybackTimeMillis = playerConnection.player.currentPosition,

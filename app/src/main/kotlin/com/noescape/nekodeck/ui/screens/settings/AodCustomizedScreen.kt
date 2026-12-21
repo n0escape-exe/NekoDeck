@@ -329,7 +329,6 @@ fun AodCustomizedScreen(navController: NavController) {
                             WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
                         ),
                     ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(
                 key = "aod_preview",
@@ -337,7 +336,7 @@ fun AodCustomizedScreen(navController: NavController) {
             ) {
                 AodPreviewCard(
                     settings = previewSettings,
-                    modifier = Modifier.padding(horizontal = 24.dp),
+                    modifier = Modifier.padding(horizontal = SettingsDimensions.ScreenHorizontalPadding),
                 )
             }
 
@@ -346,6 +345,7 @@ fun AodCustomizedScreen(navController: NavController) {
                 contentType = "preference",
             ) {
                 SwitchPreference(
+                    modifier = Modifier.padding(top = SettingsDimensions.SectionSpacing),
                     title = { Text(stringResource(R.string.aod_customize_mode_enabled)) },
                     description = stringResource(R.string.aod_customize_mode_enabled_desc),
                     icon = { Icon(painterResource(R.drawable.bedtime), null) },

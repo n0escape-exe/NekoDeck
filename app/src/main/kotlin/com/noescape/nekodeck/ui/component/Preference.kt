@@ -86,13 +86,13 @@ import kotlinx.coroutines.launch
 import com.noescape.nekodeck.R
 import com.noescape.nekodeck.constants.HISTORY_DURATION_DEFAULT
 import com.noescape.nekodeck.constants.HISTORY_DURATION_RANGE
+import com.noescape.nekodeck.ui.screens.settings.SettingsDimensions
 import kotlin.math.roundToInt
 
 internal val PreferenceContentMaxWidth = 640.dp
 internal val PreferenceIconShape = RoundedCornerShape(8.dp)
 
 private val LocalPreferenceInGroup = compositionLocalOf { false }
-private val PreferenceGroupHorizontalPadding = 20.dp
 private val PreferenceGroupOuterRadius = 24.dp
 private val PreferenceEntryMinHeight = 56.dp
 private val PreferenceEntryHorizontalPadding = 16.dp
@@ -310,12 +310,12 @@ fun <T> ListPreference(
         description = description,
         icon = icon,
         content = {
-            Spacer(Modifier.height(10.dp))
-            PreferenceValueChip(valueText(selectedValue))
+            Spacer(Modifier.height(2.dp))
+            PreferenceValueLabel(valueText(selectedValue))
         },
         trailingContent = {
             Icon(
-                painter = painterResource(R.drawable.arrow_forward),
+                painter = painterResource(R.drawable.navigate_next),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp),
@@ -376,12 +376,12 @@ fun <T : Any> MultiSelectListPreference(
         description = description,
         icon = icon,
         content = {
-            Spacer(Modifier.height(10.dp))
-            PreferenceValueChip(selectionText)
+            Spacer(Modifier.height(2.dp))
+            PreferenceValueLabel(selectionText)
         },
         trailingContent = {
             Icon(
-                painter = painterResource(R.drawable.arrow_forward),
+                painter = painterResource(R.drawable.navigate_next),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp),
@@ -677,11 +677,11 @@ private fun PreferenceSelectionOption(
 }
 
 @Composable
-private fun PreferenceValueChip(text: String) {
+private fun PreferenceValueLabel(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
@@ -720,22 +720,13 @@ fun SwitchPreference(
                 checked = checked,
                 onCheckedChange = null,
                 enabled = isEnabled,
-                thumbContent = {
-                    Icon(
-                        painter = painterResource(if (checked) R.drawable.check else R.drawable.close),
-                        contentDescription = null,
-                        modifier = Modifier.size(SwitchDefaults.IconSize),
-                    )
-                },
-                colors =
-                    SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primary,
-                        checkedIconColor = MaterialTheme.colorScheme.primary,
-                        uncheckedThumbColor = MaterialTheme.colorScheme.onSurface,
-                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        uncheckedIconColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    checkedTrackColor = MaterialTheme.colorScheme.primaryContainer,
+                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                ),
             )
         },
         isEnabled = isEnabled,
@@ -1194,7 +1185,11 @@ fun PreferenceGroup(
                 Modifier
                     .widthIn(max = PreferenceContentMaxWidth)
                     .fillMaxWidth()
-                    .padding(horizontal = PreferenceGroupHorizontalPadding),
+                    .padding(
+                        start = SettingsDimensions.ScreenHorizontalPadding,
+                        top = SettingsDimensions.SectionSpacing,
+                        end = SettingsDimensions.ScreenHorizontalPadding,
+                    ),
         ) {
             if (title != null) {
                 PreferenceGroupTitle(title)
@@ -1234,7 +1229,7 @@ fun PreferenceGroupTitle(
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.padding(start = 10.dp, end = 10.dp, top = 22.dp, bottom = 10.dp)
+        modifier = modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
             .semantics { heading() },
     )
 }

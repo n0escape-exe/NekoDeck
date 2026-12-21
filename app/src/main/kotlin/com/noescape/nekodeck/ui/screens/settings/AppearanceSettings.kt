@@ -34,18 +34,22 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -54,8 +58,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -70,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import com.noescape.nekodeck.ui.component.NekoDeckContinuousShape
@@ -80,6 +85,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -151,6 +159,7 @@ import com.noescape.nekodeck.ui.component.LibraryChipOrderDialog
 import com.noescape.nekodeck.ui.component.ListPreference
 import com.noescape.nekodeck.ui.component.PlaylistTagOrderDialog
 import com.noescape.nekodeck.ui.component.PreferenceEntry
+import com.noescape.nekodeck.ui.component.PreferenceContentMaxWidth
 import com.noescape.nekodeck.ui.component.PreferenceGroup
 import com.noescape.nekodeck.ui.component.SwitchPreference
 import com.noescape.nekodeck.ui.component.TagsManagementDialog
@@ -598,34 +607,36 @@ fun AppearanceSettings(navController: NavController) {
     }
 
     var selectedSection by rememberSaveable { mutableStateOf(0) }
-    val sections = listOf(R.string.theme, R.string.player, R.string.misc)
+    val colors = MaterialTheme.colorScheme
 
     Scaffold(
         topBar = {
-            Column {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 TopAppBar(
-                title = { Text(stringResource(R.string.appearance)) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
+                    modifier = Modifier.widthIn(max = PreferenceContentMaxWidth).fillMaxWidth(),
+                    title = {
+                        Text(
+                            text = stringResource(R.string.appearance),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
                         )
-                    }
-                },
+                    },
+                    navigationIcon = {
+                        Box(
+                            Modifier
+                                .padding(start = SettingsDimensions.ScreenHorizontalPadding)
+                                .background(colors.surfaceContainerHigh, CircleShape),
+                        ) {
+                            IconButton(
+                                onClick = navController::navigateUp,
+                                onLongClick = navController::backToMain,
+                            ) {
+                                Icon(painterResource(R.drawable.arrow_back), stringResource(R.string.back_button_desc))
+                            }
+                        }
+                    },
                 )
-                PrimaryTabRow(selectedTabIndex = selectedSection) {
-                    sections.forEachIndexed { index, title ->
-                        Tab(
-                            selected = selectedSection == index,
-                            onClick = { selectedSection = index },
-                            text = { Text(stringResource(title)) },
-                        )
-                    }
-                }
+                AppearanceSectionSelector(selectedSection, onSelect = { selectedSection = it })
             }
         },
     ) { innerPadding ->
@@ -639,7 +650,7 @@ fun AppearanceSettings(navController: NavController) {
                 .padding(bottom = SettingsDimensions.ScreenBottomPadding),
         ) {
             if (selectedSection == 0) {
-                PreferenceGroup {
+                PreferenceGroup(title = stringResource(R.string.nekodeck_appearance_theme_colors)) {
                     item {
                         SwitchPreference(
                             title = { Text(stringResource(R.string.enable_dynamic_theme)) },
@@ -723,7 +734,9 @@ fun AppearanceSettings(navController: NavController) {
                             onCheckedChange = onPureBlackChange,
                         )
                     }
+                }
 
+                PreferenceGroup(title = stringResource(R.string.nekodeck_appearance_effects)) {
                     item {
                         SwitchPreference(
                             title = { Text(stringResource(R.string.disable_blur)) },
@@ -842,7 +855,9 @@ fun AppearanceSettings(navController: NavController) {
                             },
                         )
                     }
+                }
 
+                PreferenceGroup(title = stringResource(R.string.nekodeck_appearance_typography)) {
                     item {
                         EnumListPreference(
                             title = { Text(stringResource(R.string.font_preference)) },
@@ -1488,6 +1503,45 @@ enum class DarkMode {
     OFF,
     AUTO,
 }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AppearanceSectionSelector(selected: Int, onSelect: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val buttonColors = ToggleButtonDefaults.colors(
+        containerColor = colors.surfaceContainerLow,
+        contentColor = colors.onSurfaceVariant,
+        checkedContainerColor = colors.surfaceContainerHighest,
+        checkedContentColor = colors.onSurface,
+    )
+    Row(
+        modifier = Modifier
+            .widthIn(max = PreferenceContentMaxWidth)
+            .fillMaxWidth()
+            .padding(horizontal = SettingsDimensions.ScreenHorizontalPadding)
+            .padding(top = 4.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        AppearanceSections.forEachIndexed { index, title ->
+            ToggleButton(
+                checked = selected == index,
+                onCheckedChange = { if (it) onSelect(index) },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.RadioButton },
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    AppearanceSections.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                colors = buttonColors,
+            ) {
+                Text(stringResource(title), textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+private val AppearanceSections = listOf(R.string.theme, R.string.player, R.string.misc)
 
 enum class NavigationTab {
     HOME,

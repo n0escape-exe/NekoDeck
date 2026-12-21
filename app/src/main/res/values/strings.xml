@@ -1179,6 +1179,9 @@
     <string name="nekodeck_no_settings_results">No settings categories found</string>
     <string name="nekodeck_clear_search">Clear search</string>
     <string name="nekodeck_settings_hero_summary">v%1$s</string>
+    <string name="nekodeck_appearance_theme_colors">Theme and color</string>
+    <string name="nekodeck_appearance_effects">Visual effects</string>
+    <string name="nekodeck_appearance_typography">Typography</string>
     <string name="nekodeck_appearance_presets">Appearance presets</string>
     <string name="nekodeck_home_title">Listen now</string>
     <string name="nekodeck_search_music">Search songs, albums, and artists</string>
