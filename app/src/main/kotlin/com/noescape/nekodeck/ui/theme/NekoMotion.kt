@@ -71,6 +71,30 @@ internal object NekoMotion {
             dampingRatio = 0.56f,
             stiffness = 380f,
         )
+
+    fun <T> colorOsFluidSpring() =
+        spring<T>(
+            dampingRatio = 0.96f,
+            stiffness = 360f,
+        )
+
+    fun <T> colorOsBounceSpring() =
+        spring<T>(
+            dampingRatio = 0.72f,
+            stiffness = 420f,
+        )
+
+    fun <T> colorOsSheetSpring() =
+        spring<T>(
+            dampingRatio = 0.94f,
+            stiffness = 240f,
+        )
+
+    fun <T> colorOsPressSpring() =
+        spring<T>(
+            dampingRatio = 0.84f,
+            stiffness = 780f,
+        )
 }
 
-internal fun <T> colorOsOpenSpring() = spring<T>(dampingRatio = 1.0f, stiffness = 273f)
+internal fun <T> colorOsOpenSpring() = spring<T>(dampingRatio = 0.96f, stiffness = 360f)
