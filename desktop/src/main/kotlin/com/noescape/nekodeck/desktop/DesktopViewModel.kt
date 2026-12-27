@@ -1,5 +1,6 @@
 package com.noescape.nekodeck.desktop
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlinx.coroutines.CoroutineScope
@@ -13,18 +14,23 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import moe.rukamori.archivetune.betterlyrics.BetterLyrics
+import moe.rukamori.archivetune.innertube.NetworkGatekeeperControl
+import moe.rukamori.archivetune.innertube.NewPipeUtils
 import moe.rukamori.archivetune.innertube.YouTube
 import moe.rukamori.archivetune.innertube.models.SongItem
 import moe.rukamori.archivetune.innertube.models.YouTubeClient
 import moe.rukamori.archivetune.innertube.models.YouTubeLocale
-import moe.rukamori.archivetune.innertube.NetworkGatekeeperControl
-import moe.rukamori.archivetune.innertube.NewPipeUtils
+import moe.rukamori.archivetune.kugou.KuGou
 import moe.rukamori.archivetune.lrclib.LrcLib
+import moe.rukamori.archivetune.simpmusic.SimpMusicLyrics
 import org.jetbrains.skia.Image as SkiaImage
 import java.io.File
 import java.net.URI
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.random.Random
 
 @Serializable
 data class DesktopTrack(
@@ -34,6 +40,19 @@ data class DesktopTrack(
     val durationSec: Int = 0,
     val thumbnailUrl: String? = null,
     val album: String? = null,
+)
+
+@Serializable
+data class DesktopPlaylist(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val tracks: List<DesktopTrack> = emptyList(),
+)
+
+@Serializable
+data class HistoryEntry(
+    val track: DesktopTrack,
+    val playedAtMs: Long = System.currentTimeMillis(),
 )
 
 data class LyricLine(
@@ -50,11 +69,44 @@ enum class DesktopTab(val label: String) {
     SETTINGS("Settings"),
 }
 
+enum class LibrarySection(val label: String) {
+    LIKED("Liked"),
+    PLAYLISTS("Playlists"),
+    QUEUE("Queue"),
+    HISTORY("History"),
+    CRATE("Crate"),
+}
+
 enum class DesktopPlayerStyle(val label: String) {
+    IMMERSIVE_EXTENDED("Immersive+"),
     IMMERSIVE("Immersive"),
     SLANT("Slant"),
     EDITORIAL("Editorial"),
     CLASSIC("Classic"),
+}
+
+enum class RepeatMode(val label: String) {
+    OFF("Off"),
+    ALL("All"),
+    ONE("One"),
+}
+
+enum class EqPreset(val label: String, val mpvFilter: String) {
+    FLAT("Flat", ""),
+    BASS_BOOST("Bass", "lavfi=[equalizer=f=60:t=q:w=1:g=6,equalizer=f=150:t=q:w=1:g=4]"),
+    VOCAL("Vocal", "lavfi=[equalizer=f=1000:t=q:w=1.2:g=4,equalizer=f=3000:t=q:w=1.2:g=3]"),
+    TREBLE("Treble", "lavfi=[equalizer=f=4000:t=q:w=1:g=4,equalizer=f=10000:t=q:w=1:g=5]"),
+    LATE_NIGHT("Night", "lavfi=[equalizer=f=80:t=q:w=1:g=3,equalizer=f=6000:t=q:w=1:g=-3]"),
+    ROCK("Rock", "lavfi=[equalizer=f=60:t=q:w=1:g=5,equalizer=f=1000:t=q:w=1:g=-2,equalizer=f=8000:t=q:w=1:g=4]"),
+}
+
+enum class AccentPalette(val label: String, val primary: Color, val onPrimary: Color, val secondary: Color) {
+    ICE("Ice", Color(0xFFB8D6FF), Color(0xFF0A1628), Color(0xFF9AD9FF)),
+    BLOSSOM("Blossom", Color(0xFFFFB5C8), Color(0xFF2B0A14), Color(0xFFFFD6E0)),
+    EMERALD("Emerald", Color(0xFF86EFAC), Color(0xFF052E16), Color(0xFF5EEAD4)),
+    AMBER("Amber", Color(0xFFFCD34D), Color(0xFF2E1A00), Color(0xFFFDBA74)),
+    LAVENDER("Lavender", Color(0xFFD0BCFF), Color(0xFF1F1238), Color(0xFFE9DDFF)),
+    MONO("Mono", Color(0xFFEAEAEF), Color(0xFF101014), Color(0xFFB4B4BE)),
 }
 
 data class ResolvedStream(
@@ -68,17 +120,35 @@ class DesktopViewModel {
     val player =
         MpvPlayer(
             scope = scope,
-            onTrackEnded = { scope.launch { playNext() } },
+            onTrackEnded = { scope.launch { onTrackFinished() } },
         )
 
     private val _activeTab = MutableStateFlow(DesktopTab.HOME)
     val activeTab: StateFlow<DesktopTab> = _activeTab.asStateFlow()
 
+    private val _librarySection = MutableStateFlow(LibrarySection.LIKED)
+    val librarySection: StateFlow<LibrarySection> = _librarySection.asStateFlow()
+
     private val _isPlayerExpanded = MutableStateFlow(false)
     val isPlayerExpanded: StateFlow<Boolean> = _isPlayerExpanded.asStateFlow()
 
-    private val _playerStyle = MutableStateFlow(DesktopPlayerStyle.IMMERSIVE)
+    private val _playerStyle = MutableStateFlow(DesktopPlayerStyle.IMMERSIVE_EXTENDED)
     val playerStyle: StateFlow<DesktopPlayerStyle> = _playerStyle.asStateFlow()
+
+    private val _accentPalette = MutableStateFlow(AccentPalette.ICE)
+    val accentPalette: StateFlow<AccentPalette> = _accentPalette.asStateFlow()
+
+    private val _shuffleEnabled = MutableStateFlow(false)
+    val shuffleEnabled: StateFlow<Boolean> = _shuffleEnabled.asStateFlow()
+
+    private val _repeatMode = MutableStateFlow(RepeatMode.OFF)
+    val repeatMode: StateFlow<RepeatMode> = _repeatMode.asStateFlow()
+
+    private val _autoRadioEnabled = MutableStateFlow(true)
+    val autoRadioEnabled: StateFlow<Boolean> = _autoRadioEnabled.asStateFlow()
+
+    private val _eqPreset = MutableStateFlow(EqPreset.FLAT)
+    val eqPreset: StateFlow<EqPreset> = _eqPreset.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -108,14 +178,26 @@ class DesktopViewModel {
     private val _lyrics = MutableStateFlow<List<LyricLine>>(emptyList())
     val lyrics: StateFlow<List<LyricLine>> = _lyrics.asStateFlow()
 
+    private val _lyricsProviderName = MutableStateFlow<String?>(null)
+    val lyricsProviderName: StateFlow<String?> = _lyricsProviderName.asStateFlow()
+
     private val _isLoadingLyrics = MutableStateFlow(false)
     val isLoadingLyrics: StateFlow<Boolean> = _isLoadingLyrics.asStateFlow()
 
-    private val likedFile = File(System.getProperty("user.home"), ".config/nekodeck/liked.json")
+    private val configDir = File(System.getProperty("user.home"), ".config/nekodeck")
+    private val likedFile = File(configDir, "liked.json")
+    private val playlistsFile = File(configDir, "playlists.json")
+    private val historyFile = File(configDir, "history.json")
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
-    private val _likedTracks = MutableStateFlow<List<DesktopTrack>>(loadLiked())
+    private val _likedTracks = MutableStateFlow<List<DesktopTrack>>(loadJson(likedFile, emptyList()))
     val likedTracks: StateFlow<List<DesktopTrack>> = _likedTracks.asStateFlow()
+
+    private val _playlists = MutableStateFlow<List<DesktopPlaylist>>(loadJson(playlistsFile, emptyList()))
+    val playlists: StateFlow<List<DesktopPlaylist>> = _playlists.asStateFlow()
+
+    private val _history = MutableStateFlow<List<HistoryEntry>>(loadJson(historyFile, emptyList()))
+    val history: StateFlow<List<HistoryEntry>> = _history.asStateFlow()
 
     private val artworkCache = ConcurrentHashMap<String, ImageBitmap>()
 
@@ -130,18 +212,10 @@ class DesktopViewModel {
         player.start()
         scope.launch {
             withContext(Dispatchers.IO) {
-                runCatching {
-                    NewPipeUtils.getSignatureTimestamp("dQw4w9WgXcQ")
-                }.onFailure { err ->
-                    System.err.println("[NekoDeck Desktop] NewPipe warm-up warning: ${err.message}")
-                }
+                runCatching { NewPipeUtils.getSignatureTimestamp("dQw4w9WgXcQ") }
                 runCatching {
                     val vd = YouTube.visitorData().getOrNull()
-                    if (!vd.isNullOrBlank()) {
-                        YouTube.visitorData = vd
-                    }
-                }.onFailure { err ->
-                    System.err.println("[NekoDeck Desktop] visitorData warning: ${err.message}")
+                    if (!vd.isNullOrBlank()) YouTube.visitorData = vd
                 }
             }
             loadHome()
@@ -153,6 +227,10 @@ class DesktopViewModel {
         _activeTab.value = tab
     }
 
+    fun selectLibrarySection(section: LibrarySection) {
+        _librarySection.value = section
+    }
+
     fun setPlayerExpanded(expanded: Boolean) {
         _isPlayerExpanded.value = expanded
     }
@@ -161,13 +239,72 @@ class DesktopViewModel {
         _playerStyle.value = style
     }
 
-    fun clearLiked() {
-        _likedTracks.value = emptyList()
-        saveLiked(emptyList())
+    fun setAccentPalette(palette: AccentPalette) {
+        _accentPalette.value = palette
+    }
+
+    fun toggleShuffle() {
+        _shuffleEnabled.value = !_shuffleEnabled.value
+    }
+
+    fun cycleRepeat() {
+        val entries = RepeatMode.entries
+        _repeatMode.value = entries[(_repeatMode.value.ordinal + 1) % entries.size]
+    }
+
+    fun toggleAutoRadio() {
+        _autoRadioEnabled.value = !_autoRadioEnabled.value
+    }
+
+    fun setEqPreset(preset: EqPreset) {
+        _eqPreset.value = preset
+        player.setAudioFilter(preset.mpvFilter)
+    }
+
+    fun cycleEqPreset() {
+        val entries = EqPreset.entries
+        setEqPreset(entries[(_eqPreset.value.ordinal + 1) % entries.size])
     }
 
     fun updateSearchQuery(q: String) {
         _searchQuery.value = q
+    }
+
+    fun createPlaylist(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val updated = _playlists.value + DesktopPlaylist(name = trimmed)
+        _playlists.value = updated
+        saveJson(playlistsFile, updated)
+    }
+
+    fun deletePlaylist(playlistId: String) {
+        val updated = _playlists.value.filterNot { it.id == playlistId }
+        _playlists.value = updated
+        saveJson(playlistsFile, updated)
+    }
+
+    fun addTrackToPlaylist(playlistId: String, track: DesktopTrack) {
+        val updated =
+            _playlists.value.map { pl ->
+                if (pl.id == playlistId && pl.tracks.none { it.id == track.id }) {
+                    pl.copy(tracks = pl.tracks + track)
+                } else {
+                    pl
+                }
+            }
+        _playlists.value = updated
+        saveJson(playlistsFile, updated)
+    }
+
+    fun clearLiked() {
+        _likedTracks.value = emptyList()
+        saveJson(likedFile, emptyList<DesktopTrack>())
+    }
+
+    fun clearHistory() {
+        _history.value = emptyList()
+        saveJson(historyFile, emptyList<HistoryEntry>())
     }
 
     fun loadHome() {
@@ -178,30 +315,22 @@ class DesktopViewModel {
                 withContext(Dispatchers.IO) {
                     val fromHome =
                         YouTube.home()
-                            .onFailure { err ->
-                                lastError = err.message
-                                System.err.println("[NekoDeck Desktop] YouTube.home() failed: ${err.stackTraceToString()}")
-                            }
+                            .onFailure { lastError = it.message }
                             .getOrNull()
                             ?.sections
                             ?.flatMap { it.items }
                             ?.filterIsInstance<SongItem>()
                             ?.distinctBy { it.id }
-                            ?.take(24)
+                            ?.take(28)
                             ?.map { it.toDesktopTrack() }
                             .orEmpty()
 
                     if (fromHome.isNotEmpty()) {
                         fromHome
                     } else {
-                        YouTube.search(
-                            query = "top songs 2026",
-                            filter = YouTube.SearchFilter.FILTER_SONG,
-                            useAccountContext = false,
-                        ).onFailure { err ->
-                            lastError = err.message
-                            System.err.println("[NekoDeck Desktop] YouTube.search fallback failed: ${err.stackTraceToString()}")
-                        }.getOrNull()
+                        YouTube.search("top songs 2026", YouTube.SearchFilter.FILTER_SONG, useAccountContext = false)
+                            .onFailure { lastError = it.message }
+                            .getOrNull()
                             ?.items
                             ?.filterIsInstance<SongItem>()
                             ?.distinctBy { it.id }
@@ -211,11 +340,7 @@ class DesktopViewModel {
                 }
             _homeTracks.value = tracks
             _statusMessage.value =
-                if (tracks.isEmpty()) {
-                    "Couldn't load feed${lastError?.let { ": $it" } ?: ""}. Check your internet connection or use Search."
-                } else {
-                    null
-                }
+                if (tracks.isEmpty()) "Couldn't load feed${lastError?.let { ": $it" } ?: ""}." else null
         }
     }
 
@@ -231,14 +356,9 @@ class DesktopViewModel {
             var lastError: String? = null
             val tracks =
                 withContext(Dispatchers.IO) {
-                    YouTube.search(
-                        query = trimmed,
-                        filter = YouTube.SearchFilter.FILTER_SONG,
-                        useAccountContext = false,
-                    ).onFailure { err ->
-                        lastError = err.message
-                        System.err.println("[NekoDeck Desktop] YouTube.search(\"$trimmed\") failed: ${err.stackTraceToString()}")
-                    }.getOrNull()
+                    YouTube.search(trimmed, YouTube.SearchFilter.FILTER_SONG, useAccountContext = false)
+                        .onFailure { lastError = it.message }
+                        .getOrNull()
                         ?.items
                         ?.filterIsInstance<SongItem>()
                         ?.map { it.toDesktopTrack() }
@@ -246,10 +366,7 @@ class DesktopViewModel {
                 }
             _searchResults.value = tracks
             _isSearching.value = false
-            if (tracks.isEmpty()) {
-                _statusMessage.value =
-                    lastError?.let { "Search error: $it" } ?: "No songs found for \"$trimmed\"."
-            }
+            if (tracks.isEmpty()) _statusMessage.value = lastError?.let { "Search error: $it" } ?: "No songs found for \"$trimmed\"."
         }
     }
 
@@ -260,19 +377,19 @@ class DesktopViewModel {
         playTrack(track)
     }
 
+    fun enqueue(track: DesktopTrack) {
+        _queue.value = _queue.value + track
+        _statusMessage.value = "Added \"${track.title}\" to queue"
+    }
+
     fun playRadio(stationQuery: String) {
         scope.launch {
             _isLoading.value = true
             _statusMessage.value = "Tuning into $stationQuery…"
             val tracks =
                 withContext(Dispatchers.IO) {
-                    YouTube.search(
-                        query = stationQuery,
-                        filter = YouTube.SearchFilter.FILTER_SONG,
-                        useAccountContext = false,
-                    ).onFailure { err ->
-                        System.err.println("[NekoDeck Desktop] Radio fetch failed: ${err.stackTraceToString()}")
-                    }.getOrNull()
+                    YouTube.search(stationQuery, YouTube.SearchFilter.FILTER_SONG, useAccountContext = false)
+                        .getOrNull()
                         ?.items
                         ?.filterIsInstance<SongItem>()
                         ?.map { it.toDesktopTrack() }
@@ -289,13 +406,37 @@ class DesktopViewModel {
         }
     }
 
-    fun playNext() {
+    private fun onTrackFinished() {
         val q = _queue.value
         if (q.isEmpty()) return
-        val next = (_currentIndex.value + 1).coerceAtMost(q.lastIndex)
-        if (next != _currentIndex.value) {
+        if (_repeatMode.value == RepeatMode.ONE) {
+            playTrack(q[_currentIndex.value.coerceIn(0, q.lastIndex)])
+            return
+        }
+        playNext(allowAutoRadio = true)
+    }
+
+    fun playNext(allowAutoRadio: Boolean = false) {
+        val q = _queue.value
+        if (q.isEmpty()) return
+        if (_shuffleEnabled.value && q.size > 1) {
+            var next = Random.nextInt(q.size)
+            if (next == _currentIndex.value) next = (next + 1) % q.size
             _currentIndex.value = next
             playTrack(q[next])
+            return
+        }
+        if (_currentIndex.value < q.lastIndex) {
+            _currentIndex.value += 1
+            playTrack(q[_currentIndex.value])
+        } else if (_repeatMode.value == RepeatMode.ALL) {
+            _currentIndex.value = 0
+            playTrack(q[0])
+        } else if (allowAutoRadio && _autoRadioEnabled.value) {
+            val seed = _currentTrack.value
+            if (seed != null) {
+                playRadio("${seed.artist} radio mix")
+            }
         }
     }
 
@@ -314,19 +455,22 @@ class DesktopViewModel {
     fun toggleLike(track: DesktopTrack) {
         val current = _likedTracks.value.toMutableList()
         val existingIdx = current.indexOfFirst { it.id == track.id }
-        if (existingIdx >= 0) {
-            current.removeAt(existingIdx)
-        } else {
-            current.add(0, track)
-        }
+        if (existingIdx >= 0) current.removeAt(existingIdx) else current.add(0, track)
         _likedTracks.value = current
-        saveLiked(current)
+        saveJson(likedFile, current)
+    }
+
+    private fun recordHistory(track: DesktopTrack) {
+        val updated = (listOf(HistoryEntry(track)) + _history.value).take(200)
+        _history.value = updated
+        saveJson(historyFile, updated)
     }
 
     private fun playTrack(track: DesktopTrack) {
         _currentTrack.value = track
         _isLoading.value = true
         _statusMessage.value = "Streaming ${track.title}…"
+        recordHistory(track)
         fetchLyrics(track)
 
         scope.launch {
@@ -343,18 +487,34 @@ class DesktopViewModel {
 
     private fun fetchLyrics(track: DesktopTrack) {
         _lyrics.value = emptyList()
+        _lyricsProviderName.value = null
         _isLoadingLyrics.value = true
         scope.launch {
-            val raw =
+            val dur = if (track.durationSec > 0) track.durationSec else -1
+            val found =
                 withContext(Dispatchers.IO) {
-                    LrcLib.getLyrics(
-                        title = track.title,
-                        artist = track.artist,
-                        duration = if (track.durationSec > 0) track.durationSec else -1,
-                        album = track.album,
-                    ).getOrNull()
+                    runCatching {
+                        SimpMusicLyrics.getLyrics(track.id, duration = track.durationSec.coerceAtLeast(0)).getOrNull()
+                    }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return@withContext "SimpMusic" to it }
+
+                    runCatching {
+                        LrcLib.getLyrics(track.title, track.artist, dur, track.album).getOrNull()
+                    }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return@withContext "LrcLib" to it }
+
+                    runCatching {
+                        KuGou.getLyrics(track.title, track.artist, dur).getOrNull()
+                    }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return@withContext "KuGou" to it }
+
+                    runCatching {
+                        BetterLyrics.getLyrics(track.title, track.artist, track.album, dur).getOrNull()
+                    }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return@withContext "BetterLyrics" to it }
+
+                    null
                 }
-            _lyrics.value = raw?.let(::parseLrc).orEmpty()
+            if (found != null) {
+                _lyricsProviderName.value = found.first
+                _lyrics.value = parseLyrics(found.second)
+            }
             _isLoadingLyrics.value = false
         }
     }
@@ -366,7 +526,7 @@ class DesktopViewModel {
             runCatching {
                 val bytes = URI(url).toURL().openStream().use { it.readBytes() }
                 val img = SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
-                if (artworkCache.size > 80) artworkCache.clear()
+                if (artworkCache.size > 100) artworkCache.clear()
                 artworkCache[url] = img
                 img
             }.getOrNull()
@@ -401,8 +561,9 @@ class DesktopViewModel {
                     .orEmpty()
             val allFormats = audioFormats + response.streamingData?.formats.orEmpty()
 
-            val direct = allFormats.firstOrNull { !it.url.isNullOrBlank() && it.isAudio }?.url
-                ?: allFormats.firstOrNull { !it.url.isNullOrBlank() }?.url
+            val direct =
+                allFormats.firstOrNull { !it.url.isNullOrBlank() && it.isAudio }?.url
+                    ?: allFormats.firstOrNull { !it.url.isNullOrBlank() }?.url
             if (!direct.isNullOrBlank()) {
                 return ResolvedStream(url = direct, userAgent = client.userAgent)
             }
@@ -418,6 +579,52 @@ class DesktopViewModel {
             }
         }
         return null
+    }
+
+    private fun parseLyrics(raw: String): List<LyricLine> {
+        if (raw.contains("<tt", ignoreCase = true) || raw.contains("<p begin=", ignoreCase = true)) {
+            val ttmlLines = parseTtml(raw)
+            if (ttmlLines.isNotEmpty()) return ttmlLines
+        }
+        return parseLrc(raw)
+    }
+
+    private fun parseTtml(raw: String): List<LyricLine> {
+        val pRegex = Regex("""<p[^>]*begin="([^"]+)"[^>]*>(.*?)</p>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        val tagRegex = Regex("""<[^>]+>""")
+        val lines = mutableListOf<LyricLine>()
+        for (m in pRegex.findAll(raw)) {
+            val timeMs = parseTtmlTime(m.groupValues[1]) ?: continue
+            val text =
+                m.groupValues[2]
+                    .replace(tagRegex, "")
+                    .replace("&amp;", "&")
+                    .replace("&apos;", "'")
+                    .replace("&quot;", "\"")
+                    .replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                    .replace(Regex("""\s+"""), " ")
+                    .trim()
+            if (text.isNotEmpty()) lines.add(LyricLine(timeMs, text))
+        }
+        return lines.sortedBy { it.timeMs }
+    }
+
+    private fun parseTtmlTime(s: String): Long? {
+        val parts = s.trim().split(":")
+        return runCatching {
+            when (parts.size) {
+                3 -> {
+                    val h = parts[0].toDouble()
+                    val m = parts[1].toDouble()
+                    val sec = parts[2].toDouble()
+                    ((h * 3600 + m * 60 + sec) * 1000).toLong()
+                }
+                2 -> ((parts[0].toDouble() * 60 + parts[1].toDouble()) * 1000).toLong()
+                1 -> (parts[0].removeSuffix("s").toDouble() * 1000).toLong()
+                else -> null
+            }
+        }.getOrNull()
     }
 
     private fun parseLrc(raw: String): List<LyricLine> {
@@ -460,16 +667,16 @@ class DesktopViewModel {
             album = album?.name,
         )
 
-    private fun loadLiked(): List<DesktopTrack> =
+    private inline fun <reified T> loadJson(file: File, fallback: T): T =
         runCatching {
-            if (!likedFile.exists()) return emptyList()
-            json.decodeFromString<List<DesktopTrack>>(likedFile.readText())
-        }.getOrElse { emptyList() }
+            if (!file.exists()) return fallback
+            json.decodeFromString<T>(file.readText())
+        }.getOrElse { fallback }
 
-    private fun saveLiked(list: List<DesktopTrack>) {
+    private inline fun <reified T> saveJson(file: File, value: T) {
         runCatching {
-            likedFile.parentFile?.mkdirs()
-            likedFile.writeText(json.encodeToString(list))
+            file.parentFile?.mkdirs()
+            file.writeText(json.encodeToString(value))
         }
     }
 

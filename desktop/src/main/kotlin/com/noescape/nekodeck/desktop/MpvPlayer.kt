@@ -159,6 +159,17 @@ class MpvPlayer(
         }
     }
 
+    fun setAudioFilter(filter: String) {
+        scope.launch(Dispatchers.IO) {
+            if (filter.isBlank()) {
+                sendCommand("""{"command":["set_property","af",""],"request_id":${requestId.getAndIncrement()}}""")
+            } else {
+                val safe = jsonEscape(filter)
+                sendCommand("""{"command":["set_property","af","$safe"],"request_id":${requestId.getAndIncrement()}}""")
+            }
+        }
+    }
+
     fun stop() {
         hasActiveFile = false
         _isPlaying.value = false

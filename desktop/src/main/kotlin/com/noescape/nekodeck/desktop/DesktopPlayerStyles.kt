@@ -36,12 +36,17 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
@@ -92,11 +97,37 @@ fun DesktopNowPlayingOverlay(
 ) {
     val lines by vm.lyrics.collectAsState()
     val loadingLyrics by vm.isLoadingLyrics.collectAsState()
+    val providerName by vm.lyricsProviderName.collectAsState()
+    val shuffleEnabled by vm.shuffleEnabled.collectAsState()
+    val repeatMode by vm.repeatMode.collectAsState()
+    val eqPreset by vm.eqPreset.collectAsState()
+    val volume by vm.player.volume.collectAsState()
+    val palette by vm.accentPalette.collectAsState()
     val activeIdx = remember(lines, positionMs) { lines.indexOfLast { it.timeMs <= positionMs + 300L } }
-    val accent = Color(0xFF9AD9FF)
+    val accent = palette.secondary
 
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF09090D))) {
         when (style) {
+            DesktopPlayerStyle.IMMERSIVE_EXTENDED ->
+                ImmersiveExtendedPlayerBody(
+                    track = track,
+                    lines = lines,
+                    loadingLyrics = loadingLyrics,
+                    providerName = providerName,
+                    activeIdx = activeIdx,
+                    isPlaying = isPlaying,
+                    isLoading = isLoading,
+                    isLiked = isLiked,
+                    shuffleEnabled = shuffleEnabled,
+                    repeatMode = repeatMode,
+                    eqPreset = eqPreset,
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    volume = volume,
+                    accent = accent,
+                    vm = vm,
+                    onOpenQueue = { onCollapse(); vm.selectLibrarySection(LibrarySection.QUEUE); vm.selectTab(DesktopTab.LIBRARY) },
+                )
             DesktopPlayerStyle.IMMERSIVE ->
                 ImmersivePlayerBody(track, lines, loadingLyrics, activeIdx, isPlaying, isLoading, isLiked, positionMs, durationMs, accent, vm)
             DesktopPlayerStyle.SLANT ->
@@ -159,6 +190,150 @@ fun DesktopNowPlayingOverlay(
             }
 
             Spacer(Modifier.size(40.dp))
+        }
+    }
+}
+
+@Composable
+private fun ImmersiveExtendedPlayerBody(
+    track: DesktopTrack,
+    lines: List<LyricLine>,
+    loadingLyrics: Boolean,
+    providerName: String?,
+    activeIdx: Int,
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    isLiked: Boolean,
+    shuffleEnabled: Boolean,
+    repeatMode: RepeatMode,
+    eqPreset: EqPreset,
+    positionMs: Long,
+    durationMs: Long,
+    volume: Float,
+    accent: Color,
+    vm: DesktopViewModel,
+    onOpenQueue: () -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        PlayerArtwork(track.thumbnailUrl, vm, Modifier.fillMaxSize())
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.42f),
+                            0.28f to Color.Black.copy(alpha = 0.14f),
+                            0.55f to Color(0xFF0A0A0F).copy(alpha = 0.72f),
+                            0.82f to Color(0xFF08080C).copy(alpha = 0.92f),
+                            1f to Color(0xFF050508).copy(alpha = 0.98f),
+                        ),
+                    ),
+        )
+
+        Column(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .widthIn(max = 820.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 36.dp, vertical = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (!providerName.isNullOrBlank()) {
+                Box(
+                    modifier =
+                        Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        "LYRICS · ${providerName.uppercase()}",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        color = accent,
+                    )
+                }
+            }
+            AnimatedLyricStrip(lines, loadingLyrics, activeIdx, accent)
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(track.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(track.artist, track.album?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = { vm.toggleLike(track) }) {
+                    Icon(if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, tint = if (isLiked) accent else Color.White, modifier = Modifier.size(26.dp))
+                }
+            }
+
+            PlayerSeekBar(positionMs, durationMs, accent, vm::playerSeek)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .clickable { vm.cycleEqPreset() }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Equalizer, null, tint = accent, modifier = Modifier.size(16.dp))
+                        Text("EQ: ${eqPreset.label}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    }
+                    IconButton(onClick = onOpenQueue) {
+                        Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = Color.White.copy(alpha = 0.85f))
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = vm::toggleShuffle) {
+                        Icon(Icons.Rounded.Shuffle, null, tint = if (shuffleEnabled) accent else Color.White.copy(alpha = 0.55f), modifier = Modifier.size(22.dp))
+                    }
+                    IconButton(onClick = vm::playPrevious) {
+                        Icon(Icons.Rounded.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(32.dp))
+                    }
+                    Box(modifier = Modifier.size(66.dp).clip(CircleShape).background(accent).clickable { vm.player.togglePlayPause() }, contentAlignment = Alignment.Center) {
+                        if (isLoading) CircularProgressIndicator(strokeWidth = 2.5.dp, color = Color(0xFF0A0A0E), modifier = Modifier.size(28.dp))
+                        else Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color(0xFF0A0A0E), modifier = Modifier.size(32.dp))
+                    }
+                    IconButton(onClick = { vm.playNext(allowAutoRadio = false) }) {
+                        Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(32.dp))
+                    }
+                    IconButton(onClick = vm::cycleRepeat) {
+                        Icon(
+                            if (repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                            null,
+                            tint = if (repeatMode != RepeatMode.OFF) accent else Color.White.copy(alpha = 0.55f),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+
+                Row(modifier = Modifier.width(140.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(18.dp))
+                    Slider(
+                        value = volume,
+                        onValueChange = vm.player::setVolume,
+                        colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = accent, inactiveTrackColor = Color.White.copy(alpha = 0.22f)),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
     }
 }
@@ -422,7 +597,7 @@ private fun SlantPlayerBody(
                 if (isLoading) CircularProgressIndicator(strokeWidth = 2.5.dp, color = Color(0xFF0A0A0E), modifier = Modifier.size(26.dp))
                 else Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color(0xFF0A0A0E), modifier = Modifier.size(28.dp))
             }
-            SlantCircleAction(Icons.Rounded.SkipNext, onClick = vm::playNext)
+            SlantCircleAction(Icons.Rounded.SkipNext, onClick = { vm.playNext() })
             SlantCircleAction(Icons.Rounded.Close, onClick = onCollapse)
         }
 
@@ -483,7 +658,7 @@ private fun PlayerTransportRow(isPlaying: Boolean, isLoading: Boolean, accent: C
             if (isLoading) CircularProgressIndicator(strokeWidth = 2.5.dp, color = Color(0xFF0A0A0E), modifier = Modifier.size(26.dp))
             else Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color(0xFF0A0A0E), modifier = Modifier.size(30.dp))
         }
-        IconButton(onClick = vm::playNext) { Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
+        IconButton(onClick = { vm.playNext() }) { Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
     }
 }
 

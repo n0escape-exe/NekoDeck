@@ -14,6 +14,9 @@ kotlin {
 dependencies {
     implementation(project(":core"))
     implementation(project(":lyrics:lrclib"))
+    implementation(project(":lyrics:kugou"))
+    implementation(project(":lyrics:simpmusic"))
+    implementation(project(":lyrics:betterlyrics"))
 
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
