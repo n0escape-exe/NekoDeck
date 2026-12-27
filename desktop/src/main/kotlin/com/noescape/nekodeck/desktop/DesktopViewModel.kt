@@ -16,10 +16,14 @@ import kotlinx.serialization.json.Json
 import moe.rukamori.archivetune.innertube.YouTube
 import moe.rukamori.archivetune.innertube.models.SongItem
 import moe.rukamori.archivetune.innertube.models.YouTubeClient
+import moe.rukamori.archivetune.innertube.models.YouTubeLocale
+import moe.rukamori.archivetune.innertube.NetworkGatekeeperControl
+import moe.rukamori.archivetune.innertube.NewPipeUtils
 import moe.rukamori.archivetune.lrclib.LrcLib
 import org.jetbrains.skia.Image as SkiaImage
 import java.io.File
 import java.net.URI
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
@@ -39,11 +43,24 @@ data class LyricLine(
 
 enum class DesktopTab(val label: String) {
     HOME("Home"),
-    SEARCH("Search"),
+    EXPLORE("Explore"),
     RADIO("Radio"),
     LIBRARY("Library"),
-    LYRICS("Lyrics"),
+    SEARCH("Search"),
+    SETTINGS("Settings"),
 }
+
+enum class DesktopPlayerStyle(val label: String) {
+    IMMERSIVE("Immersive"),
+    SLANT("Slant"),
+    EDITORIAL("Editorial"),
+    CLASSIC("Classic"),
+}
+
+data class ResolvedStream(
+    val url: String,
+    val userAgent: String?,
+)
 
 class DesktopViewModel {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -56,6 +73,12 @@ class DesktopViewModel {
 
     private val _activeTab = MutableStateFlow(DesktopTab.HOME)
     val activeTab: StateFlow<DesktopTab> = _activeTab.asStateFlow()
+
+    private val _isPlayerExpanded = MutableStateFlow(false)
+    val isPlayerExpanded: StateFlow<Boolean> = _isPlayerExpanded.asStateFlow()
+
+    private val _playerStyle = MutableStateFlow(DesktopPlayerStyle.IMMERSIVE)
+    val playerStyle: StateFlow<DesktopPlayerStyle> = _playerStyle.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -70,8 +93,8 @@ class DesktopViewModel {
     val queue: StateFlow<List<DesktopTrack>> = _queue.asStateFlow()
 
     private val _currentIndex = MutableStateFlow(-1)
-    val currentTrack: StateFlow<DesktopTrack?> = MutableStateFlow<DesktopTrack?>(null)
-    private val _currentTrack = currentTrack as MutableStateFlow<DesktopTrack?>
+    private val _currentTrack = MutableStateFlow<DesktopTrack?>(null)
+    val currentTrack: StateFlow<DesktopTrack?> = _currentTrack.asStateFlow()
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -97,12 +120,50 @@ class DesktopViewModel {
     private val artworkCache = ConcurrentHashMap<String, ImageBitmap>()
 
     init {
+        NetworkGatekeeperControl.allowConnections()
+        val sysLocale = Locale.getDefault()
+        YouTube.locale =
+            YouTubeLocale(
+                gl = sysLocale.country.takeIf { it.length == 2 } ?: "US",
+                hl = sysLocale.language.takeIf { it.length == 2 } ?: "en",
+            )
         player.start()
-        loadHome()
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    NewPipeUtils.getSignatureTimestamp("dQw4w9WgXcQ")
+                }.onFailure { err ->
+                    System.err.println("[NekoDeck Desktop] NewPipe warm-up warning: ${err.message}")
+                }
+                runCatching {
+                    val vd = YouTube.visitorData().getOrNull()
+                    if (!vd.isNullOrBlank()) {
+                        YouTube.visitorData = vd
+                    }
+                }.onFailure { err ->
+                    System.err.println("[NekoDeck Desktop] visitorData warning: ${err.message}")
+                }
+            }
+            loadHome()
+        }
     }
 
     fun selectTab(tab: DesktopTab) {
+        _isPlayerExpanded.value = false
         _activeTab.value = tab
+    }
+
+    fun setPlayerExpanded(expanded: Boolean) {
+        _isPlayerExpanded.value = expanded
+    }
+
+    fun setPlayerStyle(style: DesktopPlayerStyle) {
+        _playerStyle.value = style
+    }
+
+    fun clearLiked() {
+        _likedTracks.value = emptyList()
+        saveLiked(emptyList())
     }
 
     fun updateSearchQuery(q: String) {
@@ -112,25 +173,49 @@ class DesktopViewModel {
     fun loadHome() {
         scope.launch {
             _statusMessage.value = "Loading trending music…"
-            val result =
+            var lastError: String? = null
+            val tracks =
                 withContext(Dispatchers.IO) {
-                    YouTube.home().map { page ->
-                        page.sections
-                            .flatMap { it.items }
-                            .filterIsInstance<SongItem>()
-                            .distinctBy { it.id }
-                            .take(24)
-                            .map { it.toDesktopTrack() }
-                    }.getOrElse {
-                        YouTube.search("top hits 2026", YouTube.SearchFilter.FILTER_SONG).getOrNull()
+                    val fromHome =
+                        YouTube.home()
+                            .onFailure { err ->
+                                lastError = err.message
+                                System.err.println("[NekoDeck Desktop] YouTube.home() failed: ${err.stackTraceToString()}")
+                            }
+                            .getOrNull()
+                            ?.sections
+                            ?.flatMap { it.items }
+                            ?.filterIsInstance<SongItem>()
+                            ?.distinctBy { it.id }
+                            ?.take(24)
+                            ?.map { it.toDesktopTrack() }
+                            .orEmpty()
+
+                    if (fromHome.isNotEmpty()) {
+                        fromHome
+                    } else {
+                        YouTube.search(
+                            query = "top songs 2026",
+                            filter = YouTube.SearchFilter.FILTER_SONG,
+                            useAccountContext = false,
+                        ).onFailure { err ->
+                            lastError = err.message
+                            System.err.println("[NekoDeck Desktop] YouTube.search fallback failed: ${err.stackTraceToString()}")
+                        }.getOrNull()
                             ?.items
                             ?.filterIsInstance<SongItem>()
+                            ?.distinctBy { it.id }
                             ?.map { it.toDesktopTrack() }
                             .orEmpty()
                     }
                 }
-            _homeTracks.value = result
-            _statusMessage.value = if (result.isEmpty()) "Search above to start streaming." else null
+            _homeTracks.value = tracks
+            _statusMessage.value =
+                if (tracks.isEmpty()) {
+                    "Couldn't load feed${lastError?.let { ": $it" } ?: ""}. Check your internet connection or use Search."
+                } else {
+                    null
+                }
         }
     }
 
@@ -138,14 +223,22 @@ class DesktopViewModel {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
         _searchQuery.value = trimmed
+        _isPlayerExpanded.value = false
         _activeTab.value = DesktopTab.SEARCH
         scope.launch {
             _isSearching.value = true
             _statusMessage.value = null
+            var lastError: String? = null
             val tracks =
                 withContext(Dispatchers.IO) {
-                    YouTube.search(trimmed, YouTube.SearchFilter.FILTER_SONG)
-                        .getOrNull()
+                    YouTube.search(
+                        query = trimmed,
+                        filter = YouTube.SearchFilter.FILTER_SONG,
+                        useAccountContext = false,
+                    ).onFailure { err ->
+                        lastError = err.message
+                        System.err.println("[NekoDeck Desktop] YouTube.search(\"$trimmed\") failed: ${err.stackTraceToString()}")
+                    }.getOrNull()
                         ?.items
                         ?.filterIsInstance<SongItem>()
                         ?.map { it.toDesktopTrack() }
@@ -153,7 +246,10 @@ class DesktopViewModel {
                 }
             _searchResults.value = tracks
             _isSearching.value = false
-            if (tracks.isEmpty()) _statusMessage.value = "No songs found for \"$trimmed\"."
+            if (tracks.isEmpty()) {
+                _statusMessage.value =
+                    lastError?.let { "Search error: $it" } ?: "No songs found for \"$trimmed\"."
+            }
         }
     }
 
@@ -170,8 +266,13 @@ class DesktopViewModel {
             _statusMessage.value = "Tuning into $stationQuery…"
             val tracks =
                 withContext(Dispatchers.IO) {
-                    YouTube.search(stationQuery, YouTube.SearchFilter.FILTER_SONG)
-                        .getOrNull()
+                    YouTube.search(
+                        query = stationQuery,
+                        filter = YouTube.SearchFilter.FILTER_SONG,
+                        useAccountContext = false,
+                    ).onFailure { err ->
+                        System.err.println("[NekoDeck Desktop] Radio fetch failed: ${err.stackTraceToString()}")
+                    }.getOrNull()
                         ?.items
                         ?.filterIsInstance<SongItem>()
                         ?.map { it.toDesktopTrack() }
@@ -222,8 +323,6 @@ class DesktopViewModel {
         saveLiked(current)
     }
 
-    fun isLiked(trackId: String): Boolean = _likedTracks.value.any { it.id == trackId }
-
     private fun playTrack(track: DesktopTrack) {
         _currentTrack.value = track
         _isLoading.value = true
@@ -231,11 +330,11 @@ class DesktopViewModel {
         fetchLyrics(track)
 
         scope.launch {
-            val streamUrl = withContext(Dispatchers.IO) { resolveAudioStreamUrl(track.id) }
+            val stream = withContext(Dispatchers.IO) { resolveAudioStream(track.id) }
             _isLoading.value = false
-            if (streamUrl != null) {
+            if (stream != null) {
                 _statusMessage.value = null
-                player.playUrl(streamUrl)
+                player.playUrl(stream.url, userAgent = stream.userAgent)
             } else {
                 _statusMessage.value = "Stream unavailable for \"${track.title}\"."
             }
@@ -274,31 +373,49 @@ class DesktopViewModel {
         }
     }
 
-    private suspend fun resolveAudioStreamUrl(videoId: String): String? {
+    private suspend fun resolveAudioStream(videoId: String): ResolvedStream? {
+        val signatureTimestamp = runCatching { NewPipeUtils.getSignatureTimestamp(videoId).getOrNull() }.getOrNull()
         val clients =
             listOf(
-                YouTubeClient.ANDROID_VR_NO_AUTH,
                 YouTubeClient.IOS,
-                YouTubeClient.TVHTML5_SIMPLY_EMBEDDED_PLAYER,
                 YouTubeClient.WEB_REMIX,
+                YouTubeClient.ANDROID_VR_NO_AUTH,
+                YouTubeClient.ANDROID_VR_1_65_10,
+                YouTubeClient.TVHTML5_SIMPLY_EMBEDDED_PLAYER,
             )
         for (client in clients) {
-            val url =
+            val response =
                 runCatching {
-                    val response = YouTube.player(videoId = videoId, client = client, setLogin = false).getOrNull()
-                    response
-                        ?.streamingData
-                        ?.adaptiveFormats
-                        ?.filter { it.isAudio && !it.url.isNullOrBlank() }
-                        ?.maxByOrNull { it.bitrate }
-                        ?.url
-                        ?: response
-                            ?.streamingData
-                            ?.formats
-                            ?.firstOrNull { !it.url.isNullOrBlank() }
-                            ?.url
-                }.getOrNull()
-            if (!url.isNullOrBlank()) return url
+                    YouTube.player(
+                        videoId = videoId,
+                        client = client,
+                        signatureTimestamp = signatureTimestamp,
+                        setLogin = false,
+                    ).getOrNull()
+                }.getOrNull() ?: continue
+
+            val audioFormats =
+                response.streamingData?.adaptiveFormats
+                    ?.filter { it.isAudio }
+                    ?.sortedByDescending { it.bitrate }
+                    .orEmpty()
+            val allFormats = audioFormats + response.streamingData?.formats.orEmpty()
+
+            val direct = allFormats.firstOrNull { !it.url.isNullOrBlank() && it.isAudio }?.url
+                ?: allFormats.firstOrNull { !it.url.isNullOrBlank() }?.url
+            if (!direct.isNullOrBlank()) {
+                return ResolvedStream(url = direct, userAgent = client.userAgent)
+            }
+
+            for (format in allFormats) {
+                val resolved =
+                    runCatching {
+                        NewPipeUtils.getStreamUrl(format, videoId, client).getOrNull()
+                    }.getOrNull()
+                if (!resolved.isNullOrBlank()) {
+                    return ResolvedStream(url = resolved, userAgent = client.userAgent)
+                }
+            }
         }
         return null
     }

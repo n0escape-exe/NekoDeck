@@ -1,17 +1,25 @@
 package com.noescape.nekodeck.desktop
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,31 +32,36 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,12 +83,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,20 +107,21 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import kotlin.math.abs
 
 private val NekoDarkColors =
     darkColorScheme(
-        primary = Color(0xFFD6E4FF),
+        primary = Color(0xFFB8D6FF),
         onPrimary = Color(0xFF0A1628),
-        secondary = Color(0xFFB4C5E4),
-        background = Color(0xFF0A0A0C),
-        surface = Color(0xFF0E0E11),
-        surfaceVariant = Color(0xFF1A1A1F),
-        surfaceContainer = Color(0xFF17171B),
-        surfaceContainerHigh = Color(0xFF212126),
-        onBackground = Color(0xFFF3F3F5),
-        onSurface = Color(0xFFF3F3F5),
-        onSurfaceVariant = Color(0xFF9E9EA8),
+        secondary = Color(0xFFC8B6FF),
+        background = Color(0xFF09090B),
+        surface = Color(0xFF0E0E12),
+        surfaceVariant = Color(0xFF1A1A20),
+        surfaceContainer = Color(0xFF16161B),
+        surfaceContainerHigh = Color(0xFF202026),
+        onBackground = Color(0xFFF4F4F6),
+        onSurface = Color(0xFFF4F4F6),
+        onSurfaceVariant = Color(0xFF9C9CA8),
     )
 
 private data class DesktopStation(
@@ -121,18 +144,26 @@ private val RadioStations =
         DesktopStation("Throwbacks", "Classic hits on repeat", "2000s 2010s throwback hits radio", Color(0xFFFFA000), Color(0xFF4A2E00)),
     )
 
+private val ExploreMoods =
+    listOf(
+        DesktopStation("Trending Now", "Global top tracks", "global top hits 2026", Color(0xFF6366F1), Color(0xFF1E1B4B)),
+        DesktopStation("Desi Hits", "Bollywood & Punjabi", "bollywood punjabi top hits", Color(0xFFF43F5E), Color(0xFF4C0519)),
+        DesktopStation("Pop", "Chart-topping pop", "top pop songs 2026", Color(0xFFEC4899), Color(0xFF500724)),
+        DesktopStation("Hip-Hop", "Bars & heavy bass", "hip hop rap hits 2026", Color(0xFFF59E0B), Color(0xFF451A03)),
+        DesktopStation("Electronic", "Club & synth waves", "electronic dance edm hits", Color(0xFF06B6D4), Color(0xFF083344)),
+        DesktopStation("Rock", "Modern & classic rock", "alternative rock anthems", Color(0xFFEF4444), Color(0xFF450A0A)),
+    )
+
 fun main() =
     application {
-        val windowState = rememberWindowState(size = DpSize(1160.dp, 760.dp))
+        val windowState = rememberWindowState(size = DpSize(1080.dp, 760.dp))
         Window(
             onCloseRequest = ::exitApplication,
             title = "NekoDeck",
             state = windowState,
         ) {
             val vm = remember { DesktopViewModel() }
-            DisposableEffect(Unit) {
-                onDispose { vm.release() }
-            }
+            DisposableEffect(Unit) { onDispose { vm.release() } }
             MaterialTheme(colorScheme = NekoDarkColors) {
                 NekoDeckDesktopApp(vm)
             }
@@ -142,6 +173,8 @@ fun main() =
 @Composable
 private fun NekoDeckDesktopApp(vm: DesktopViewModel) {
     val activeTab by vm.activeTab.collectAsState()
+    val isPlayerExpanded by vm.isPlayerExpanded.collectAsState()
+    val playerStyle by vm.playerStyle.collectAsState()
     val currentTrack by vm.currentTrack.collectAsState()
     val isPlaying by vm.player.isPlaying.collectAsState()
     val isLoading by vm.isLoading.collectAsState()
@@ -151,124 +184,438 @@ private fun NekoDeckDesktopApp(vm: DesktopViewModel) {
     val likedTracks by vm.likedTracks.collectAsState()
     val statusMessage by vm.statusMessage.collectAsState()
 
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
-                }
-                Text(
-                    "NekoDeck",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-
-            Row(
-                modifier =
-                    Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                        .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                DesktopTab.entries.forEach { tab ->
-                    val selected = tab == activeTab
-                    val icon =
-                        when (tab) {
-                            DesktopTab.HOME -> Icons.Rounded.Home
-                            DesktopTab.SEARCH -> Icons.Rounded.Search
-                            DesktopTab.RADIO -> Icons.Rounded.Radio
-                            DesktopTab.LIBRARY -> Icons.Rounded.LibraryMusic
-                            DesktopTab.LYRICS -> Icons.Rounded.Lyrics
-                        }
-                    NavCapsuleItem(
-                        label = tab.label,
-                        icon = icon,
-                        selected = selected,
-                        onClick = { vm.selectTab(tab) },
-                    )
-                }
-            }
-
-            Text(
-                "v15.2.0",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp)) {
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(modifier = Modifier.fillMaxSize()) {
             AnimatedContent(
                 targetState = activeTab,
-                transitionSpec = { fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith fadeOut() },
-                label = "desktopTab",
+                transitionSpec = {
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                },
+                label = "tabContent",
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp),
             ) { tab ->
                 when (tab) {
                     DesktopTab.HOME -> HomeView(vm, statusMessage)
-                    DesktopTab.SEARCH -> SearchView(vm, statusMessage)
+                    DesktopTab.EXPLORE -> ExploreView(vm)
                     DesktopTab.RADIO -> RadioView(vm)
                     DesktopTab.LIBRARY -> LibraryView(vm, likedTracks)
-                    DesktopTab.LYRICS -> LyricsView(vm, currentTrack, positionMs)
+                    DesktopTab.SEARCH -> SearchView(vm, statusMessage)
+                    DesktopTab.SETTINGS -> DesktopSettingsView(vm, playerStyle, likedTracks.size)
                 }
             }
         }
 
-        BottomPlayerBar(
-            track = currentTrack,
-            isPlaying = isPlaying,
-            isLoading = isLoading,
-            isLiked = currentTrack?.let { liked -> likedTracks.any { it.id == liked.id } } == true,
-            positionMs = positionMs,
-            durationMs = durationMs,
-            volume = volume,
-            vm = vm,
-        )
+        Column(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (currentTrack != null) {
+                FloatingMiniPlayerPill(
+                    track = currentTrack!!,
+                    isPlaying = isPlaying,
+                    isLoading = isLoading,
+                    isLiked = likedTracks.any { it.id == currentTrack!!.id },
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    volume = volume,
+                    vm = vm,
+                    onExpand = { vm.setPlayerExpanded(true) },
+                )
+            }
+            FloatingGlassNavDock(
+                activeTab = activeTab,
+                onSelect = vm::selectTab,
+            )
+        }
+
+        AnimatedVisibility(
+            visible = isPlayerExpanded && currentTrack != null,
+            enter = slideInVertically(spring(dampingRatio = 0.94f, stiffness = 240f)) { it } + fadeIn(tween(220)),
+            exit = slideOutVertically(spring(dampingRatio = 0.96f, stiffness = 320f)) { it } + fadeOut(tween(180)),
+        ) {
+            currentTrack?.let { track ->
+                DesktopNowPlayingOverlay(
+                    track = track,
+                    style = playerStyle,
+                    isPlaying = isPlaying,
+                    isLoading = isLoading,
+                    isLiked = likedTracks.any { it.id == track.id },
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    vm = vm,
+                    onCollapse = { vm.setPlayerExpanded(false) },
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun NavCapsuleItem(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
+private fun FloatingGlassNavDock(
+    activeTab: DesktopTab,
+    onSelect: (DesktopTab) -> Unit,
 ) {
-    Row(
+    val tabs = DesktopTab.entries
+    val selectedIndex = tabs.indexOf(activeTab).coerceAtLeast(0)
+    val indicatorPos = remember { Animatable(selectedIndex.toFloat()) }
+
+    LaunchedEffect(selectedIndex) {
+        indicatorPos.animateTo(
+            targetValue = selectedIndex.toFloat(),
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = 340f),
+        )
+    }
+
+    Box(
         modifier =
             Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+                .height(62.dp)
                 .clip(CircleShape)
-                .background(if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .background(Color(0xFF141418).copy(alpha = 0.86f))
+                .border(
+                    width = 0.9.dp,
+                    brush =
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f)),
+                        ),
+                    shape = CircleShape,
+                ).padding(4.dp)
+                .drawWithCache {
+                    val slotW = size.width / tabs.size
+                    val pillH = size.height
+                    onDrawBehind {
+                        val pos = indicatorPos.value.coerceIn(0f, tabs.lastIndex.toFloat())
+                        val stretch = 1f + (abs(indicatorPos.velocity) * 0.03f).coerceAtMost(0.22f)
+                        val w = slotW * stretch
+                        val cx = pos * slotW + slotW / 2f
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.14f),
+                            topLeft = Offset(cx - w / 2f, 0f),
+                            size = Size(w, pillH),
+                            cornerRadius = CornerRadius(pillH / 2f, pillH / 2f),
+                        )
+                    }
+                },
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (selected) Color.White else Color.White.copy(alpha = 0.60f),
-            modifier = Modifier.size(16.dp),
+        Row(modifier = Modifier.fillMaxSize()) {
+            tabs.forEach { tab ->
+                val selected = tab == activeTab
+                val icon: ImageVector =
+                    when (tab) {
+                        DesktopTab.HOME -> Icons.Rounded.Home
+                        DesktopTab.EXPLORE -> Icons.Rounded.Explore
+                        DesktopTab.RADIO -> Icons.Rounded.Radio
+                        DesktopTab.LIBRARY -> Icons.Rounded.LibraryMusic
+                        DesktopTab.SEARCH -> Icons.Rounded.Search
+                        DesktopTab.SETTINGS -> Icons.Rounded.Settings
+                    }
+                Column(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .clickable { onSelect(tab) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = tab.label,
+                        tint = if (selected) Color.White else Color.White.copy(alpha = 0.58f),
+                        modifier = Modifier.size(21.dp),
+                    )
+                    Text(
+                        text = tab.label,
+                        fontSize = 10.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) Color.White else Color.White.copy(alpha = 0.58f),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingMiniPlayerPill(
+    track: DesktopTrack,
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    isLiked: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    volume: Float,
+    vm: DesktopViewModel,
+    onExpand: () -> Unit,
+) {
+    val safeDur = durationMs.coerceAtLeast(1L)
+    val progress = (positionMs.toFloat() / safeDur.toFloat()).coerceIn(0f, 1f)
+
+    Box(
+        modifier =
+            Modifier
+                .widthIn(max = 720.dp)
+                .fillMaxWidth()
+                .height(66.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF19191F).copy(alpha = 0.92f))
+                .border(
+                    width = 0.9.dp,
+                    brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))),
+                    shape = RoundedCornerShape(24.dp),
+                ).clickable(onClick = onExpand)
+                .drawWithCache {
+                    val h = 3.dp.toPx()
+                    val inset = 20.dp.toPx()
+                    val y = size.height - h - 1.dp.toPx()
+                    val r = CornerRadius(h / 2f, h / 2f)
+                    onDrawWithContent {
+                        drawContent()
+                        val w = (size.width - inset * 2f).coerceAtLeast(0f)
+                        drawRoundRect(Color.White.copy(alpha = 0.14f), Offset(inset, y), Size(w, h), r)
+                        if (progress > 0f) {
+                            drawRoundRect(Color(0xFFB8D6FF), Offset(inset, y), Size(w * progress, h), r)
+                        }
+                    }
+                },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            RemoteArtwork(track.thumbnailUrl, vm, Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(track.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = { vm.toggleLike(track) }) {
+                Icon(
+                    if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    null,
+                    tint = if (isLiked) Color(0xFFFF6B8A) else Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(onClick = vm::playPrevious) {
+                Icon(Icons.Rounded.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            Box(
+                modifier =
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .clickable { vm.player.togglePlayPause() },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
+                } else {
+                    Icon(
+                        if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            IconButton(onClick = vm::playNext) {
+                Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            Row(modifier = Modifier.width(105.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
+                Slider(value = volume, onValueChange = vm.player::setVolume, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SlantDesktopPlayer(
+    track: DesktopTrack,
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    isLiked: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    vm: DesktopViewModel,
+    onCollapse: () -> Unit,
+) {
+    val lines by vm.lyrics.collectAsState()
+    val loadingLyrics by vm.isLoadingLyrics.collectAsState()
+    val activeIdx = remember(lines, positionMs) { lines.indexOfLast { it.timeMs <= positionMs + 300L } }
+    val density = LocalDensity.current
+    val leftFrac = 0.56f
+    val rightFrac = 0.40f
+    val slashShape =
+        remember {
+            GenericShape { size, _ ->
+                moveTo(0f, 0f)
+                lineTo(size.width, 0f)
+                lineTo(size.width, size.height * rightFrac)
+                lineTo(0f, size.height * leftFrac)
+                close()
+            }
+        }
+    val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+    val accent = Color(0xFF9AD9FF)
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFF0A0A0E))) {
+        val widthPx = with(density) { maxWidth.toPx() }
+        val heightPx = with(density) { maxHeight.toPx() }
+        val leftY = heightPx * leftFrac
+        val rightY = heightPx * rightFrac
+
+        RemoteArtwork(track.thumbnailUrl, vm, Modifier.fillMaxSize().blur(56.dp))
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color(0xFF0D0D12).copy(alpha = 0.86f), Color.Black.copy(alpha = 0.94f)))),
         )
-        Text(
-            text = label,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.64f),
-        )
+
+        RemoteArtwork(track.thumbnailUrl, vm, Modifier.fillMaxSize().clip(slashShape))
+
+        Canvas(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(durationMs, widthPx) {
+                        if (durationMs <= 0L || widthPx <= 0f) return@pointerInput
+                        detectTapGestures { offset ->
+                            val lineY = leftY + (rightY - leftY) * (offset.x / widthPx).coerceIn(0f, 1f)
+                            if (abs(offset.y - lineY) <= 50.dp.toPx()) {
+                                val frac = (offset.x / widthPx).coerceIn(0f, 1f)
+                                vm.player.seekTo((frac * durationMs).toLong())
+                            }
+                        }
+                    },
+        ) {
+            val start = Offset(0f, leftY)
+            val end = Offset(size.width, rightY)
+            val pEnd = Offset(start.x + (end.x - start.x) * progress, start.y + (end.y - start.y) * progress)
+            drawLine(Color.Black.copy(alpha = 0.45f), Offset(start.x, start.y + 2.dp.toPx()), Offset(end.x, end.y + 2.dp.toPx()), 6.dp.toPx(), StrokeCap.Round)
+            drawLine(Color.White.copy(alpha = 0.32f), start, end, 3.dp.toPx(), StrokeCap.Round)
+            drawLine(accent.copy(alpha = 0.35f), start, pEnd, 9.dp.toPx(), StrokeCap.Round)
+            drawLine(accent, start, pEnd, 3.5.dp.toPx(), StrokeCap.Round)
+        }
+
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 18.dp)
+                    .graphicsLayer { translationY = (leftY - 32.dp.toPx()).coerceAtLeast(0f) }
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+        ) {
+            Text(formatTime(positionMs), style = MaterialTheme.typography.labelSmall, color = Color.White)
+        }
+
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 18.dp)
+                    .graphicsLayer { translationY = (rightY - 30.dp.toPx()).coerceAtLeast(0f) }
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+        ) {
+            Text(if (durationMs > 0L) formatTime(durationMs) else "--:--", style = MaterialTheme.typography.labelSmall, color = Color.White)
+        }
+
+        val lyricsTopDp = maxHeight * leftFrac + 22.dp
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .height((maxHeight - lyricsTopDp - 108.dp).coerceAtLeast(90.dp))
+                    .graphicsLayer { translationY = with(density) { lyricsTopDp.toPx() } }
+                    .padding(start = 32.dp, end = 120.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (loadingLyrics) {
+                Text("♪ Loading lyrics…", style = MaterialTheme.typography.headlineSmall, color = Color.White.copy(alpha = 0.72f))
+            } else if (lines.isEmpty() || activeIdx < 0) {
+                Text("♪ Instrumental", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.78f))
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    lines.getOrNull(activeIdx - 1)?.text?.let {
+                        Text(it, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.34f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    AnimatedContent(
+                        targetState = lines.getOrNull(activeIdx)?.text.orEmpty(),
+                        transitionSpec = { (fadeIn(tween(240)) + slideInVertically { it / 2 }) togetherWith (fadeOut(tween(140)) + slideOutVertically { -it / 2 }) },
+                        label = "desktopSlantLyric",
+                    ) { line ->
+                        Text(line, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = accent, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    lines.getOrNull(activeIdx + 1)?.text?.let {
+                        Text(it, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.44f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CirclePlayerBtn(Icons.AutoMirrored.Rounded.QueueMusic) { onCollapse(); vm.selectTab(DesktopTab.LIBRARY) }
+            CirclePlayerBtn(
+                if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                tint = if (isLiked) accent else Color.White,
+            ) { vm.toggleLike(track) }
+            CirclePlayerBtn(Icons.Rounded.SkipPrevious, onClick = vm::playPrevious)
+            Box(
+                modifier = Modifier.size(62.dp).clip(CircleShape).background(accent).clickable { vm.player.togglePlayPause() },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(strokeWidth = 2.5.dp, color = Color(0xFF0A0A0E), modifier = Modifier.size(26.dp))
+                } else {
+                    Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color(0xFF0A0A0E), modifier = Modifier.size(28.dp))
+                }
+            }
+            CirclePlayerBtn(Icons.Rounded.SkipNext, onClick = vm::playNext)
+            CirclePlayerBtn(Icons.Rounded.Close, onClick = onCollapse)
+        }
+
+        Column(
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 32.dp, end = 120.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(track.artist.uppercase(), style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.9.sp), color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.title.uppercase(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun CirclePlayerBtn(
+    icon: ImageVector,
+    tint: Color = Color.White.copy(alpha = 0.92f),
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -278,31 +625,78 @@ private fun HomeView(vm: DesktopViewModel, status: String?) {
     val current by vm.currentTrack.collectAsState()
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            "Discover",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 4.dp),
-        )
-        Text(
-            status ?: "Trending on YouTube Music",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 14.dp),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column {
+                Text("NekoDeck", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+                Text(status ?: "Trending & quick picks", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = vm::loadHome) {
+                Icon(Icons.Rounded.Refresh, "Refresh", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(185.dp),
-            contentPadding = PaddingValues(bottom = 20.dp),
+            columns = GridCells.Adaptive(180.dp),
+            contentPadding = PaddingValues(bottom = 165.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(tracks, key = { it.id }) { track ->
-                TrackGridCard(
-                    track = track,
-                    isActive = track.id == current?.id,
-                    vm = vm,
-                    onClick = { vm.playFromList(track, tracks) },
-                )
+                TrackGridCard(track, track.id == current?.id, vm) { vm.playFromList(track, tracks) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExploreView(vm: DesktopViewModel) {
+    StationGrid("Explore", "Moods, genres & fresh charts", ExploreMoods) { vm.search(it) }
+}
+
+@Composable
+private fun RadioView(vm: DesktopViewModel) {
+    StationGrid("Radio", "Endless stations powered by YouTube Music", RadioStations) { vm.playRadio(it) }
+}
+
+@Composable
+private fun StationGrid(
+    title: String,
+    subtitle: String,
+    stations: List<DesktopStation>,
+    onPick: (String) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Text(title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, bottom = 16.dp))
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(220.dp),
+            contentPadding = PaddingValues(bottom = 165.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            items(stations, key = { it.title }) { st ->
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(126.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Brush.linearGradient(listOf(st.start, st.end)))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
+                            .clickable { onPick(st.query) }
+                            .padding(18.dp),
+                ) {
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                        Icon(Icons.Rounded.Radio, null, tint = Color.White.copy(alpha = 0.90f), modifier = Modifier.size(22.dp))
+                        Column {
+                            Text(st.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                            Text(st.subtitle, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.80f))
+                        }
+                    }
+                }
             }
         }
     }
@@ -316,6 +710,7 @@ private fun SearchView(vm: DesktopViewModel, status: String?) {
     val current by vm.currentTrack.collectAsState()
 
     Column(modifier = Modifier.fillMaxSize()) {
+        Text("Search", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(bottom = 12.dp))
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -335,81 +730,27 @@ private fun SearchView(vm: DesktopViewModel, status: String?) {
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                         unfocusedBorderColor = Color.Transparent,
-                        focusedBorderColor = Color.White.copy(alpha = 0.25f),
+                        focusedBorderColor = Color.White.copy(alpha = 0.28f),
                     ),
                 modifier = Modifier.weight(1f),
             )
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.height(52.dp).clickable { vm.search() },
-            ) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.height(52.dp).clickable { vm.search() }) {
                 Box(modifier = Modifier.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-                    Text("Search", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+                    Text("Go", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
                 }
             }
         }
 
         if (searching) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         } else if (results.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(status ?: "Search YouTube Music to start listening.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
-            LazyColumn(
-                contentPadding = PaddingValues(bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            LazyColumn(contentPadding = PaddingValues(bottom = 165.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(results, key = { it.id }) { track ->
-                    TrackRow(
-                        track = track,
-                        isActive = track.id == current?.id,
-                        vm = vm,
-                        onClick = { vm.playFromList(track, results) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RadioView(vm: DesktopViewModel) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Text("Radio", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text(
-            "Endless stations powered by YouTube Music",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
-        )
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(230.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            items(RadioStations, key = { it.title }) { st ->
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(126.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Brush.linearGradient(listOf(st.start, st.end)))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
-                            .clickable { vm.playRadio(st.query) }
-                            .padding(18.dp),
-                ) {
-                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-                        Icon(Icons.Rounded.Radio, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(22.dp))
-                        Column {
-                            Text(st.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
-                            Text(st.subtitle, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.78f))
-                        }
-                    }
+                    TrackRow(track, track.id == current?.id, vm) { vm.playFromList(track, results) }
                 }
             }
         }
@@ -421,82 +762,38 @@ private fun LibraryView(vm: DesktopViewModel, liked: List<DesktopTrack>) {
     val queue by vm.queue.collectAsState()
     val current by vm.currentTrack.collectAsState()
 
-    Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            Text("Liked Songs (${liked.size})", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
-            if (liked.isEmpty()) {
-                Text("Tap the heart on any song to save it here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(liked, key = { it.id }) { track ->
-                        TrackRow(track, track.id == current?.id, vm) { vm.playFromList(track, liked) }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Text("Library", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(bottom = 14.dp))
+        Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Text("Liked Songs (${liked.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 10.dp))
+                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxSize()) {
+                    if (liked.isEmpty()) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("Tap the heart on any song to save it.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 165.dp)) {
+                            items(liked, key = { it.id }) { track ->
+                                TrackRow(track, track.id == current?.id, vm) { vm.playFromList(track, liked) }
+                            }
+                        }
                     }
                 }
             }
-        }
-        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            Text("Queue (${queue.size})", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
-            if (queue.isEmpty()) {
-                Text("Play any song to build your queue.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    itemsIndexed(queue, key = { idx, t -> "${t.id}_$idx" }) { _, track ->
-                        TrackRow(track, track.id == current?.id, vm) { vm.playFromList(track, queue) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LyricsView(vm: DesktopViewModel, track: DesktopTrack?, positionMs: Long) {
-    val lines by vm.lyrics.collectAsState()
-    val loading by vm.isLoadingLyrics.collectAsState()
-    val listState = rememberLazyListState()
-    val activeIdx = remember(lines, positionMs) { lines.indexOfLast { it.timeMs <= positionMs + 300L } }
-
-    LaunchedEffect(activeIdx) {
-        if (activeIdx >= 0) {
-            runCatching { listState.animateScrollToItem((activeIdx - 2).coerceAtLeast(0)) }
-        }
-    }
-
-    if (track == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Play a song to view live synced lyrics.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        return
-    }
-
-    Row(modifier = Modifier.fillMaxSize().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(modifier = Modifier.width(300.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            RemoteArtwork(track.thumbnailUrl, vm, Modifier.size(280.dp).clip(RoundedCornerShape(24.dp)))
-            Spacer(Modifier.height(18.dp))
-            Text(track.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(track.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-
-        Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
-            if (loading) {
-                CircularProgressIndicator()
-            } else if (lines.isEmpty()) {
-                Text("♪ Instrumental / No synced lyrics found", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(vertical = 80.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    itemsIndexed(lines) { idx, line ->
-                        val active = idx == activeIdx
-                        Text(
-                            text = line.text,
-                            style = if (active) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
-                            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
-                            color = if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.34f),
-                            modifier = Modifier.clickable { vm.player.seekTo(line.timeMs) },
-                        )
+            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Text("Queue (${queue.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 10.dp))
+                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxSize()) {
+                    if (queue.isEmpty()) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("Play any song to build your queue.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 165.dp)) {
+                            itemsIndexed(queue, key = { idx, t -> "${t.id}_$idx" }) { _, track ->
+                                TrackRow(track, track.id == current?.id, vm) { vm.playFromList(track, queue) }
+                            }
+                        }
                     }
                 }
             }
@@ -505,23 +802,18 @@ private fun LyricsView(vm: DesktopViewModel, track: DesktopTrack?, positionMs: L
 }
 
 @Composable
-private fun TrackGridCard(
-    track: DesktopTrack,
-    isActive: Boolean,
-    vm: DesktopViewModel,
-    onClick: () -> Unit,
-) {
+private fun TrackGridCard(track: DesktopTrack, isActive: Boolean, vm: DesktopViewModel, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = if (isActive) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
         modifier =
             Modifier
                 .fillMaxWidth()
-                .then(if (isActive) Modifier.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(18.dp)) else Modifier)
+                .then(if (isActive) Modifier.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(20.dp)) else Modifier)
                 .clickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            RemoteArtwork(track.thumbnailUrl, vm, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)))
+            RemoteArtwork(track.thumbnailUrl, vm, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)))
             Text(track.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -529,12 +821,7 @@ private fun TrackGridCard(
 }
 
 @Composable
-private fun TrackRow(
-    track: DesktopTrack,
-    isActive: Boolean,
-    vm: DesktopViewModel,
-    onClick: () -> Unit,
-) {
+private fun TrackRow(track: DesktopTrack, isActive: Boolean, vm: DesktopViewModel, onClick: () -> Unit) {
     Row(
         modifier =
             Modifier
@@ -558,105 +845,6 @@ private fun TrackRow(
 }
 
 @Composable
-private fun BottomPlayerBar(
-    track: DesktopTrack?,
-    isPlaying: Boolean,
-    isLoading: Boolean,
-    isLiked: Boolean,
-    positionMs: Long,
-    durationMs: Long,
-    volume: Float,
-    vm: DesktopViewModel,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(24.dp)),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(
-                modifier = Modifier.width(270.dp).clickable { vm.selectTab(DesktopTab.LYRICS) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                RemoteArtwork(track?.thumbnailUrl, vm, Modifier.size(50.dp).clip(RoundedCornerShape(12.dp)))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(track?.title ?: "Nothing playing", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(track?.artist ?: "Pick a song to stream", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (track != null) {
-                    IconButton(onClick = { vm.toggleLike(track) }) {
-                        Icon(
-                            if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            null,
-                            tint = if (isLiked) Color(0xFFFF6B8A) else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconButton(onClick = vm::playPrevious) { Icon(Icons.Rounded.SkipPrevious, null) }
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
-                                .clickable { vm.player.togglePlayPause() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
-                        } else {
-                            Icon(
-                                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
-                    }
-                    IconButton(onClick = vm::playNext) { Icon(Icons.Rounded.SkipNext, null) }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(formatTime(positionMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val safeDuration = durationMs.coerceAtLeast(1L)
-                    Slider(
-                        value = (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f),
-                        onValueChange = { frac -> vm.player.seekTo((frac * safeDuration).toLong()) },
-                        colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary, activeTrackColor = MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.weight(1f).height(20.dp),
-                    )
-                    Text(formatTime(durationMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-
-            Row(modifier = Modifier.width(150.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Rounded.VolumeUp, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                Slider(
-                    value = volume,
-                    onValueChange = vm.player::setVolume,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun RemoteArtwork(url: String?, vm: DesktopViewModel, modifier: Modifier) {
     var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(url) { bitmap = vm.loadArtwork(url) }
@@ -670,9 +858,97 @@ private fun RemoteArtwork(url: String?, vm: DesktopViewModel, modifier: Modifier
     }
 }
 
+@Composable
+private fun DesktopSettingsView(
+    vm: DesktopViewModel,
+    playerStyle: DesktopPlayerStyle,
+    likedCount: Int,
+) {
+    Column(modifier = Modifier.fillMaxSize().padding(bottom = 165.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text("Settings", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Player Style", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Text("NekoDeck 15.2.0", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                }
+            }
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    DesktopPlayerStyle.entries.forEach { style ->
+                        val selected = style == playerStyle
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.weight(1f).clickable { vm.setPlayerStyle(style) },
+                        ) {
+                            Box(modifier = Modifier.padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    style.label,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Audio Engine", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp))
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text("mpv Playback Backend", style = MaterialTheme.typography.titleMedium)
+                            Text("Unix socket IPC · adaptive audio + client UA", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Surface(shape = CircleShape, color = if (vm.player.isAvailable) Color(0xFF1DB954).copy(alpha = 0.18f) else Color(0xFFEF4444).copy(alpha = 0.18f)) {
+                            Text(
+                                if (vm.player.isAvailable) "Ready" else "Missing mpv",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (vm.player.isAvailable) Color(0xFF4ADE80) else Color(0xFFF87171),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { vm.clearLiked() }
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text("Liked Songs", style = MaterialTheme.typography.titleMedium)
+                            Text("$likedCount saved locally in ~/.config/nekodeck/liked.json", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("Clear", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+    }
+}
+
 private fun formatTime(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val min = totalSec / 60L
-    val sec = totalSec % 60L
-    return "%d:%02d".format(min, sec)
+    return "%d:%02d".format(totalSec / 60L, totalSec % 60L)
 }

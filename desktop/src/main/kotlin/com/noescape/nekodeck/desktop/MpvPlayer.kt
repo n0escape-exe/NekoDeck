@@ -48,6 +48,12 @@ class MpvPlayer(
     private var lastObservedPos = 0.0
     private var hasActiveFile = false
 
+    val isAvailable: Boolean by lazy {
+        runCatching {
+            ProcessBuilder("which", "mpv").start().waitFor() == 0
+        }.getOrDefault(false)
+    }
+
     fun start() {
         if (process?.isAlive == true) return
         File(socketPath).delete()
@@ -56,6 +62,7 @@ class MpvPlayer(
                 "mpv",
                 "--no-video",
                 "--idle=yes",
+                "--ytdl=no",
                 "--audio-display=no",
                 "--no-terminal",
                 "--force-window=no",
@@ -63,12 +70,14 @@ class MpvPlayer(
                 "--volume=${(_volume.value * 100).toInt()}",
             )
         pb.redirectErrorStream(true)
-        process = runCatching { pb.start() }.getOrNull() ?: return
+        process = runCatching { pb.start() }.onFailure {
+            System.err.println("[NekoDeck Desktop] Failed to start mpv: ${it.message}")
+        }.getOrNull() ?: return
 
         pollJob?.cancel()
         pollJob =
             scope.launch(Dispatchers.IO) {
-                repeat(25) {
+                repeat(30) {
                     if (File(socketPath).exists()) return@repeat
                     delay(80)
                 }
@@ -95,20 +104,27 @@ class MpvPlayer(
                             onTrackEnded()
                         }
                     }
-                    delay(250)
+                    delay(200)
                 }
             }
     }
 
-    fun playUrl(url: String) {
+    fun playUrl(url: String, userAgent: String? = null) {
         start()
         scope.launch(Dispatchers.IO) {
-            repeat(20) {
+            repeat(25) {
                 if (File(socketPath).exists()) return@repeat
                 delay(60)
             }
-            val escaped = url.replace("\\", "\\\\").replace("\"", "\\\"")
-            sendCommand("""{"command":["loadfile","$escaped","replace"],"request_id":${requestId.getAndIncrement()}}""")
+            if (!userAgent.isNullOrBlank()) {
+                val safeUa = jsonEscape(userAgent)
+                sendCommand("""{"command":["set_property","user-agent","$safeUa"],"request_id":${requestId.getAndIncrement()}}""")
+            }
+            val safeUrl = jsonEscape(url)
+            val loadRes = sendCommand("""{"command":["loadfile","$safeUrl","replace"],"request_id":${requestId.getAndIncrement()}}""")
+            if (loadRes?.contains("\"success\"") != true) {
+                System.err.println("[NekoDeck Desktop] mpv loadfile response: $loadRes")
+            }
             sendCommand("""{"command":["set_property","pause",false],"request_id":${requestId.getAndIncrement()}}""")
             sendCommand("""{"command":["set_property","volume",${(_volume.value * 100).toInt()}],"request_id":${requestId.getAndIncrement()}}""")
             hasActiveFile = true
@@ -154,25 +170,24 @@ class MpvPlayer(
 
     fun release() {
         pollJob?.cancel()
-        runCatching {
-            sendCommand("""{"command":["quit"]}""")
-        }
+        runCatching { sendCommand("""{"command":["quit"]}""") }
         process?.destroy()
         process = null
         File(socketPath).delete()
     }
 
-    private fun getProperty(name: String) =
-        runCatching {
+    private fun getProperty(name: String): kotlinx.serialization.json.JsonPrimitive? {
+        return runCatching {
             val raw = sendCommand("""{"command":["get_property","$name"],"request_id":${requestId.getAndIncrement()}}""")
                 ?: return null
             val obj = json.parseToJsonElement(raw) as? JsonObject ?: return null
             val data = obj["data"]
             if (data == null || data is JsonNull) null else data.jsonPrimitive
         }.getOrNull()
+    }
 
-    private fun sendCommand(payload: String): String? =
-        runCatching {
+    private fun sendCommand(payload: String): String? {
+        return runCatching {
             if (!File(socketPath).exists()) return null
             val address = UnixDomainSocketAddress.of(socketPath)
             SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
@@ -188,4 +203,8 @@ class MpvPlayer(
                 text.lineSequence().firstOrNull { it.contains("\"error\"") }
             }
         }.getOrNull()
+    }
+
+    private fun jsonEscape(value: String): String =
+        value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")
 }
