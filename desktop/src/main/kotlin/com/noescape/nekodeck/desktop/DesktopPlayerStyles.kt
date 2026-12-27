@@ -1,6 +1,9 @@
 package com.noescape.nekodeck.desktop
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,6 +59,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -214,124 +219,293 @@ private fun ImmersiveExtendedPlayerBody(
     vm: DesktopViewModel,
     onOpenQueue: () -> Unit,
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        PlayerArtwork(track.thumbnailUrl, vm, Modifier.fillMaxSize())
+    var artBitmap by remember(track.thumbnailUrl) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(track.thumbnailUrl) { artBitmap = vm.loadArtwork(track.thumbnailUrl) }
+    val extracted = remember(artBitmap) { ArtworkPalette.extract(artBitmap) }
+    val glowColor by animateColorAsState(extracted.glow, tween(800))
+    val dominantColor by animateColorAsState(extracted.dominant, tween(800))
+    val liveAccent by animateColorAsState(if (artBitmap != null) extracted.accent else accent, tween(700))
+    val artScale by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0.93f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 220f),
+    )
+
+    Box(modifier = Modifier.fillMaxSize().background(dominantColor)) {
+        // Atmospheric blurred album art backdrop + radial color wash
+        artBitmap?.let { img ->
+            Image(
+                bitmap = img,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().blur(88.dp).graphicsLayer { alpha = 0.56f; scaleX = 1.18f; scaleY = 1.18f },
+            )
+        }
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(glowColor.copy(alpha = 0.44f), dominantColor.copy(alpha = 0.78f), Color(0xFF07070A).copy(alpha = 0.92f)),
+                            radius = 1200f,
+                        ),
+                    ),
+        )
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.42f),
-                            0.28f to Color.Black.copy(alpha = 0.14f),
-                            0.55f to Color(0xFF0A0A0F).copy(alpha = 0.72f),
-                            0.82f to Color(0xFF08080C).copy(alpha = 0.92f),
-                            1f to Color(0xFF050508).copy(alpha = 0.98f),
+                            0f to Color.Black.copy(alpha = 0.28f),
+                            0.65f to Color.Black.copy(alpha = 0.36f),
+                            1f to Color.Black.copy(alpha = 0.68f),
                         ),
                     ),
         )
 
-        Column(
+        Row(
             modifier =
                 Modifier
-                    .align(Alignment.BottomCenter)
-                    .widthIn(max = 820.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 36.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .fillMaxSize()
+                    .padding(start = 52.dp, end = 52.dp, top = 76.dp, bottom = 38.dp),
+            horizontalArrangement = Arrangement.spacedBy(56.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!providerName.isNullOrBlank()) {
-                Box(
+            // Left Column: Breathing artwork + metadata + transport
+            Column(
+                modifier = Modifier.weight(0.46f).fillMaxHeight(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color(0xFF141418),
+                    shadowElevation = if (isPlaying) 28.dp else 10.dp,
                     modifier =
                         Modifier
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.12f))
-                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                            .widthIn(max = 390.dp)
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .graphicsLayer {
+                                scaleX = artScale
+                                scaleY = artScale
+                            }.border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp)),
                 ) {
+                    if (artBitmap != null) {
+                        Image(artBitmap!!, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    } else {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.MusicNote, null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(64.dp))
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(26.dp))
+
+                Column(modifier = Modifier.widthIn(max = 390.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                track.title,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                listOfNotNull(track.artist, track.album?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                                fontSize = 14.sp,
+                                color = Color.White.copy(alpha = 0.68f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.10f))
+                                    .clickable { vm.toggleLike(track) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                null,
+                                tint = if (isLiked) liveAccent else Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+
+                    PlayerSeekBar(positionMs, durationMs, liveAccent, vm::playerSeek)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = vm::toggleShuffle) {
+                            Icon(Icons.Rounded.Shuffle, null, tint = if (shuffleEnabled) liveAccent else Color.White.copy(alpha = 0.50f), modifier = Modifier.size(20.dp))
+                        }
+                        IconButton(onClick = vm::playPrevious) {
+                            Icon(Icons.Rounded.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(32.dp))
+                        }
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(62.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White)
+                                    .clickable { vm.player.togglePlayPause() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(strokeWidth = 2.5.dp, color = Color(0xFF0A0A0E), modifier = Modifier.size(24.dp))
+                            } else {
+                                Icon(
+                                    if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    null,
+                                    tint = Color(0xFF0A0A0E),
+                                    modifier = Modifier.size(30.dp),
+                                )
+                            }
+                        }
+                        IconButton(onClick = { vm.playNext(allowAutoRadio = false) }) {
+                            Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(32.dp))
+                        }
+                        IconButton(onClick = vm::cycleRepeat) {
+                            Icon(
+                                if (repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                null,
+                                tint = if (repeatMode != RepeatMode.OFF) liveAccent else Color.White.copy(alpha = 0.50f),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.10f))
+                                    .clickable { vm.cycleEqPreset() }
+                                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Equalizer, null, tint = liveAccent, modifier = Modifier.size(14.dp))
+                            Text(eqPreset.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f))
+                        }
+
+                        Row(modifier = Modifier.width(140.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(16.dp))
+                            Slider(
+                                value = volume,
+                                onValueChange = vm.player::setVolume,
+                                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White.copy(alpha = 0.85f), inactiveTrackColor = Color.White.copy(alpha = 0.20f)),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+
+                        IconButton(onClick = onOpenQueue, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+
+            // Right Column: Full-height clickable synced lyrics stage
+            Column(
+                modifier = Modifier.weight(0.54f).fillMaxHeight(),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (!providerName.isNullOrBlank()) {
                     Text(
                         "LYRICS · ${providerName.uppercase()}",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        color = accent,
+                        letterSpacing = 1.2.sp,
+                        color = Color.White.copy(alpha = 0.45f),
+                        modifier = Modifier.padding(bottom = 14.dp, start = 4.dp),
                     )
                 }
-            }
-            AnimatedLyricStrip(lines, loadingLyrics, activeIdx, accent)
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(track.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        listOfNotNull(track.artist, track.album?.takeIf { it.isNotBlank() }).joinToString(" · "),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White.copy(alpha = 0.72f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                IconButton(onClick = { vm.toggleLike(track) }) {
-                    Icon(if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, tint = if (isLiked) accent else Color.White, modifier = Modifier.size(26.dp))
-                }
-            }
 
-            PlayerSeekBar(positionMs, durationMs, accent, vm::playerSeek)
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        modifier =
-                            Modifier
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.12f))
-                                .clickable { vm.cycleEqPreset() }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.Equalizer, null, tint = accent, modifier = Modifier.size(16.dp))
-                        Text("EQ: ${eqPreset.label}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                    }
-                    IconButton(onClick = onOpenQueue) {
-                        Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = Color.White.copy(alpha = 0.85f))
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = vm::toggleShuffle) {
-                        Icon(Icons.Rounded.Shuffle, null, tint = if (shuffleEnabled) accent else Color.White.copy(alpha = 0.55f), modifier = Modifier.size(22.dp))
-                    }
-                    IconButton(onClick = vm::playPrevious) {
-                        Icon(Icons.Rounded.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(32.dp))
-                    }
-                    Box(modifier = Modifier.size(66.dp).clip(CircleShape).background(accent).clickable { vm.player.togglePlayPause() }, contentAlignment = Alignment.Center) {
-                        if (isLoading) CircularProgressIndicator(strokeWidth = 2.5.dp, color = Color(0xFF0A0A0E), modifier = Modifier.size(28.dp))
-                        else Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color(0xFF0A0A0E), modifier = Modifier.size(32.dp))
-                    }
-                    IconButton(onClick = { vm.playNext(allowAutoRadio = false) }) {
-                        Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(32.dp))
-                    }
-                    IconButton(onClick = vm::cycleRepeat) {
-                        Icon(
-                            if (repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                            null,
-                            tint = if (repeatMode != RepeatMode.OFF) accent else Color.White.copy(alpha = 0.55f),
-                            modifier = Modifier.size(22.dp),
+                when {
+                    loadingLyrics -> {
+                        Text(
+                            "Loading lyrics…",
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White.copy(alpha = 0.42f),
                         )
                     }
-                }
-
-                Row(modifier = Modifier.width(140.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(18.dp))
-                    Slider(
-                        value = volume,
-                        onValueChange = vm.player::setVolume,
-                        colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = accent, inactiveTrackColor = Color.White.copy(alpha = 0.22f)),
-                        modifier = Modifier.weight(1f),
-                    )
+                    lines.isEmpty() -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "Instrumental",
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White.copy(alpha = 0.75f),
+                            )
+                            Text(
+                                "No synced lyrics found for this track.",
+                                fontSize = 14.sp,
+                                color = Color.White.copy(alpha = 0.42f),
+                            )
+                        }
+                    }
+                    else -> {
+                        val listState = rememberLazyListState()
+                        LaunchedEffect(activeIdx) {
+                            if (activeIdx >= 0) {
+                                listState.animateScrollToItem((activeIdx - 2).coerceAtLeast(0))
+                            }
+                        }
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(vertical = 84.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            itemsIndexed(lines, key = { idx, line -> "${line.timeMs}_$idx" }) { idx, line ->
+                                val isCurrent = idx == activeIdx
+                                val isPast = activeIdx >= 0 && idx < activeIdx
+                                val dist = if (activeIdx >= 0) abs(idx - activeIdx) else 1
+                                val alpha by animateFloatAsState(
+                                    targetValue =
+                                        when {
+                                            isCurrent -> 1f
+                                            dist == 1 -> 0.56f
+                                            dist == 2 -> 0.36f
+                                            isPast -> 0.22f
+                                            else -> 0.24f
+                                        },
+                                    animationSpec = tween(260),
+                                )
+                                Text(
+                                    text = line.text,
+                                    fontSize = if (isCurrent) 29.sp else 24.sp,
+                                    lineHeight = if (isCurrent) 36.sp else 30.sp,
+                                    fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Bold,
+                                    color = Color.White.copy(alpha = alpha),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { vm.playerSeek(line.timeMs) }
+                                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
