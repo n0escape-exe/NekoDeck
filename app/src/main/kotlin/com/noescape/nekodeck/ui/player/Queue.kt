@@ -344,7 +344,7 @@ fun Queue(
                     )
                 }
 
-                PlayerDesignStyle.V9, PlayerDesignStyle.V10, PlayerDesignStyle.V11 -> {
+                PlayerDesignStyle.V9, PlayerDesignStyle.V10, PlayerDesignStyle.V11, PlayerDesignStyle.V12 -> {
                     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
                     QueueCollapsedContentV9(
                         showCodecOnPlayer = showCodecOnPlayer,

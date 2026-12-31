@@ -154,7 +154,7 @@ fun StatsScreen(
 
     val screenState by viewModel.screenState.collectAsStateWithLifecycle()
     val isYearPickerOpen by viewModel.yearPickerOpen.collectAsStateWithLifecycle()
-    var showReplayVideoDialog by remember { mutableStateOf(false) }
+    val showReplayVideoDialog = remember { androidx.compose.runtime.mutableStateOf(false) }
 
     val data =
         when (val state = screenState) {
@@ -288,7 +288,7 @@ fun StatsScreen(
                 },
                 actions = {
                     IconButton(
-                        onClick = { showReplayVideoDialog = true },
+                        onClick = { showReplayVideoDialog.value = true },
                         onLongClick = {},
                     ) {
                         Icon(
@@ -635,7 +635,7 @@ fun StatsScreen(
                 }
             }
 
-            if (showReplayVideoDialog) {
+            if (showReplayVideoDialog.value) {
         val replayTracks =
             mostPlayedSongsStats.take(5).map { st ->
                 val song = songsById[st.id]
@@ -655,7 +655,7 @@ fun StatsScreen(
             )
         com.noescape.nekodeck.ui.component.share.ReplayVideoDialog(
             data = replayData,
-            onDismissRequest = { showReplayVideoDialog = false },
+            onDismissRequest = { showReplayVideoDialog.value = false },
         )
     }
 

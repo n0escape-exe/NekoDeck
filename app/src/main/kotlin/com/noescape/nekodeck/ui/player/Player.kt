@@ -1169,7 +1169,7 @@ fun BottomSheetPlayer(
                 },
         backgroundColor = when {
             playerDesignStyle == PlayerDesignStyle.V9 -> dynamicBgColor
-            playerDesignStyle == PlayerDesignStyle.V10 || playerDesignStyle == PlayerDesignStyle.V11 -> dynamicV10FieldColor
+            playerDesignStyle == PlayerDesignStyle.V10 || playerDesignStyle == PlayerDesignStyle.V11 || playerDesignStyle == PlayerDesignStyle.V12 -> dynamicV10FieldColor
             playerDesignStyle == PlayerDesignStyle.V7 || playerDesignStyle == PlayerDesignStyle.V8 -> Color.Black
             playerBackground == PlayerBackgroundStyle.BLUR || playerBackground == PlayerBackgroundStyle.GRADIENT ->
                 MaterialTheme.colorScheme.surface
@@ -1306,7 +1306,7 @@ fun BottomSheetPlayer(
             playerDesignStyle != PlayerDesignStyle.V8 &&
             playerDesignStyle != PlayerDesignStyle.V9 &&
             playerDesignStyle != PlayerDesignStyle.V10 &&
-            playerDesignStyle != PlayerDesignStyle.V11
+            playerDesignStyle != PlayerDesignStyle.V11 && playerDesignStyle != PlayerDesignStyle.V12
         ) {
             Box(Modifier.fillMaxSize().then(if (useTransportDeck && !disableBlur) Modifier.hazeSource(playerGlassState) else Modifier)) {
             PlayerBackground(
@@ -1622,6 +1622,33 @@ fun BottomSheetPlayer(
                                             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                                         ),
                                     )
+                                    .nestedScroll(state.preUpPostDownNestedScrollConnection),
+                        )
+                    }
+                } else if (playerDesignStyle == PlayerDesignStyle.V12) {
+                    enrichedMetadata?.let { metadata ->
+                        LensPlayerContent(
+                            mediaMetadata = metadata,
+                            playbackState = playbackState,
+                            isPlaying = isPlaying,
+                            isLoading = isLoading,
+                            canSkipPrevious = canSkipPrevious,
+                            canSkipNext = canSkipNext,
+                            sliderPosition = sliderPosition,
+                            position = position,
+                            duration = duration,
+                            liked = currentSongLiked,
+                            lyricsRaw = currentLyricsEntity?.lyrics,
+                            accentColor = dynamicV10AccentColor,
+                            playerConnection = playerConnection,
+                            onToggleLike = playerConnection::toggleLike,
+                            onQueueClick = openQueue,
+                            onLyricsClick = { isLyricsScreenVisible = true },
+                            onSliderValueChange = onSliderValueChange,
+                            onSliderValueChangeFinished = onSliderValueChangeFinished,
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
                                     .nestedScroll(state.preUpPostDownNestedScrollConnection),
                         )
                     }
@@ -1945,6 +1972,33 @@ fun BottomSheetPlayer(
                                             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                                         ),
                                     )
+                                    .nestedScroll(state.preUpPostDownNestedScrollConnection),
+                        )
+                    }
+                } else if (playerDesignStyle == PlayerDesignStyle.V12) {
+                    enrichedMetadata?.let { metadata ->
+                        LensPlayerContent(
+                            mediaMetadata = metadata,
+                            playbackState = playbackState,
+                            isPlaying = isPlaying,
+                            isLoading = isLoading,
+                            canSkipPrevious = canSkipPrevious,
+                            canSkipNext = canSkipNext,
+                            sliderPosition = sliderPosition,
+                            position = position,
+                            duration = duration,
+                            liked = currentSongLiked,
+                            lyricsRaw = currentLyricsEntity?.lyrics,
+                            accentColor = dynamicV10AccentColor,
+                            playerConnection = playerConnection,
+                            onToggleLike = playerConnection::toggleLike,
+                            onQueueClick = openQueue,
+                            onLyricsClick = { isLyricsScreenVisible = true },
+                            onSliderValueChange = onSliderValueChange,
+                            onSliderValueChangeFinished = onSliderValueChangeFinished,
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
                                     .nestedScroll(state.preUpPostDownNestedScrollConnection),
                         )
                     }

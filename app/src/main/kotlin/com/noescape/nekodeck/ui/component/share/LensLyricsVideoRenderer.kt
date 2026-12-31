@@ -574,7 +574,7 @@ class LensLyricsVideoRenderer(
                 words.forEachIndexed { idx, wText ->
                     val ww = wordPaint.measureText(wText)
                     if (rw > 0f && rw + ww > maxW && rows.size < 3) {
-                        rows += mutableListOf()
+                        rows.add(mutableListOf())
                         rw = 0f
                     }
                     rows.last() += idx to wText
