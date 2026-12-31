@@ -408,7 +408,7 @@ fun LyricsShareVideoDialog(
                             resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
                             modifier = Modifier.fillMaxSize(),
                         )
-                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.54f)))
                     }
                     Image(
                         bitmap = previewBitmap.asImageBitmap(),

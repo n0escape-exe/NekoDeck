@@ -107,9 +107,10 @@ class LensLyricsVideoRenderer(
         color = Color.WHITE
         textSize = 46f
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        setShadowLayer(8f, 0f, 2f, Color.argb(145, 0, 0, 0))
     }
     private val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(168, 255, 255, 255)
+        color = Color.argb(208, 255, 255, 255)
         textSize = 26f
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
     }
@@ -135,6 +136,7 @@ class LensLyricsVideoRenderer(
     }
     private val wordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        setShadowLayer(10f, 0f, 2f, Color.argb(165, 0, 0, 0))
     }
     private val wordGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -609,8 +611,8 @@ class LensLyricsVideoRenderer(
                         }
                         val a = when {
                             sung -> 255f
-                            singing -> 130f + 125f * wp
-                            else -> 68f
+                            singing -> 165f + 90f * wp
+                            else -> 114f
                         }
                         wordPaint.color = Color.argb((a * alphaScale).toInt().coerceIn(0, 255), 255, 255, 255)
                         canvas.drawText(wText, cx, y, wordPaint)
@@ -864,8 +866,8 @@ class LensLyricsVideoRenderer(
             val baseAlpha =
                 when {
                     isSung -> 255f
-                    isSinging -> 130f + 125f * wordProg
-                    else -> 76f
+                    isSinging -> 168f + 87f * wordProg
+                    else -> 122f
                 }
             wordPaint.color = Color.argb((baseAlpha * lineAlphaScale).toInt().coerceIn(0, 255), 255, 255, 255)
             canvas.drawText(pw.text, x, y, wordPaint)
