@@ -96,6 +96,11 @@ fun buildVideoClipWindow(
     )
 }
 
+data class ExportOutcome(
+    val file: File,
+    val hasAudio: Boolean,
+)
+
 @OptIn(UnstableApi::class)
 object LyricsShareVideoExporter {
     private const val SHARE_DIR = "shared_lyrics_video"
@@ -106,8 +111,10 @@ object LyricsShareVideoExporter {
 
     private val okHttpClient by lazy {
         OkHttpClient.Builder()
+            .followRedirects(true)
+            .followSslRedirects(true)
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
             .build()
     }
 
@@ -119,7 +126,7 @@ object LyricsShareVideoExporter {
         includeAudio: Boolean,
         onStatus: (String) -> Unit = {},
         onProgress: (Int) -> Unit = {},
-    ): File? {
+    ): ExportOutcome? {
         val folder = File(context.cacheDir, SHARE_DIR).apply { mkdirs() }
         val outFile = File(folder, OUTPUT_NAME)
         val basePng = File(folder, BASE_PNG_NAME)
@@ -142,7 +149,7 @@ object LyricsShareVideoExporter {
             }
         if (!baseOk) return null
 
-        val audioUrl =
+        val playbackData =
             if (includeAudio && config.songId.isNotBlank()) {
                 onStatus("Fetching audio stream…")
                 withContext(Dispatchers.IO) {
@@ -151,7 +158,7 @@ object LyricsShareVideoExporter {
                         videoId = config.songId,
                         audioQuality = AudioQuality.AUTO,
                         connectivityManager = cm,
-                    ).getOrNull()?.streamUrl
+                    ).getOrNull()
                 }
             } else {
                 null
@@ -160,17 +167,34 @@ object LyricsShareVideoExporter {
         val renderer = LensLyricsVideoRenderer(config)
         val overlay = SyncedLensOverlay(renderer, width, height)
 
-        // First try with audio if available; if audio muxing fails, gracefully fall back to silent video.
-        if (audioUrl != null) {
+        // First try with audio if available; clamp clipEndMs to actual track duration.
+        if (playbackData != null) {
+            val trackLenMs = (playbackData.videoDetails?.lengthSeconds?.toLongOrNull() ?: 0L) * 1000L
+            val safeEndMs = if (trackLenMs > 0L) minOf(clipEndMs, trackLenMs) else clipEndMs
+            val cleanMime = playbackData.format.mimeType.substringBefore(';').trim().takeIf { it.isNotBlank() }
             onStatus("Rendering video with music…")
-            if (runTransform(context, basePng, width, height, durationMs, audioUrl, clipStartMs, clipEndMs, overlay, outFile, onProgress)) {
-                return outFile
+            if (runTransform(
+                    context = context,
+                    basePng = basePng,
+                    width = width,
+                    height = height,
+                    durationMs = durationMs,
+                    audioUrl = playbackData.streamUrl,
+                    audioMimeType = cleanMime,
+                    clipStartMs = clipStartMs,
+                    clipEndMs = safeEndMs,
+                    overlay = overlay,
+                    outFile = outFile,
+                    onProgress = onProgress,
+                )
+            ) {
+                return ExportOutcome(outFile, hasAudio = true)
             }
         }
 
-        onStatus("Rendering video…")
-        if (runTransform(context, basePng, width, height, durationMs, null, 0L, 0L, overlay, outFile, onProgress)) {
-            return outFile
+        onStatus("Rendering video (silent)…")
+        if (runTransform(context, basePng, width, height, durationMs, null, null, 0L, 0L, overlay, outFile, onProgress)) {
+            return ExportOutcome(outFile, hasAudio = false)
         }
         return null
     }
@@ -182,6 +206,7 @@ object LyricsShareVideoExporter {
         height: Int,
         durationMs: Long,
         audioUrl: String?,
+        audioMimeType: String?,
         clipStartMs: Long,
         clipEndMs: Long,
         overlay: BitmapOverlay,
@@ -218,18 +243,20 @@ object LyricsShareVideoExporter {
         if (!audioUrl.isNullOrBlank()) {
             val safeStart = clipStartMs.coerceAtLeast(0L)
             val safeEnd = clipEndMs.coerceAtLeast(safeStart + 1000L)
+            val mediaItemBuilder =
+                MediaItem.Builder()
+                    .setUri(Uri.parse(audioUrl))
+                    .setClippingConfiguration(
+                        MediaItem.ClippingConfiguration.Builder()
+                            .setStartPositionMs(safeStart)
+                            .setEndPositionMs(safeEnd)
+                            .build(),
+                    )
+            if (!audioMimeType.isNullOrBlank()) {
+                mediaItemBuilder.setMimeType(audioMimeType)
+            }
             val audioItem =
-                EditedMediaItem.Builder(
-                    MediaItem.Builder()
-                        .setUri(Uri.parse(audioUrl))
-                        .setClippingConfiguration(
-                            MediaItem.ClippingConfiguration.Builder()
-                                .setStartPositionMs(safeStart)
-                                .setEndPositionMs(safeEnd)
-                                .build(),
-                        )
-                        .build(),
-                )
+                EditedMediaItem.Builder(mediaItemBuilder.build())
                     .setRemoveVideo(true)
                     .build()
             sequences += EditedMediaItemSequence.Builder(audioItem).build()

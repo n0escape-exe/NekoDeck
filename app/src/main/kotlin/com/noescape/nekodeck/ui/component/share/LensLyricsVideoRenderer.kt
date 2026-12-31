@@ -376,9 +376,24 @@ class LensLyricsVideoRenderer(
         val activeIdx = activeLineIndex(lines, elapsedMs)
         val wInt = width.toInt().coerceAtLeast(100)
 
-        // Show up to 2 lines cleanly: active line emphasized, neighbor softly dimmed
-        val currentText = lines[activeIdx].text.trim()
+        val activeLine = lines[activeIdx]
+        val currentText = activeLine.text.trim()
         if (currentText.isEmpty()) return
+
+        // Real-time karaoke sweep progress across the active line's window
+        val lineStart = activeLine.startMs ?: (activeIdx * (config.durationMs / lines.size.coerceAtLeast(1)))
+        val lineEnd = activeLine.endMs ?: (lineStart + (config.durationMs / lines.size.coerceAtLeast(1)).coerceAtLeast(1200L))
+        val lineProgress = ((elapsedMs - lineStart).toFloat() / (lineEnd - lineStart).coerceAtLeast(400L)).coerceIn(0f, 1f)
+        val sweepX = width * lineProgress
+        lyricActivePaint.shader = LinearGradient(
+            sweepX - 28f,
+            0f,
+            sweepX + 42f,
+            0f,
+            intArrayOf(Color.WHITE, Color.argb(245, 255, 255, 255), Color.argb(128, 255, 255, 255)),
+            floatArrayOf(0f, 0.35f, 1f),
+            Shader.TileMode.CLAMP,
+        )
 
         val activeLayout = StaticLayout.Builder
             .obtain(currentText, 0, currentText.length, lyricActivePaint, wInt)
@@ -399,12 +414,14 @@ class LensLyricsVideoRenderer(
         }
 
         val totalH = activeLayout.height + (nextLayout?.let { it.height + 10f } ?: 0f)
-        val startY = top + ((height - totalH) / 2f).coerceAtLeast(0f)
+        val entranceLift = ((1f - (lineProgress * 6f).coerceIn(0f, 1f)) * 12f)
+        val startY = top + ((height - totalH) / 2f).coerceAtLeast(0f) + entranceLift
 
         canvas.save()
         canvas.translate(left, startY)
         activeLayout.draw(canvas)
-        if (nextLayout != null && startY + totalH <= top + height + 10f) {
+        lyricActivePaint.shader = null
+        if (nextLayout != null && startY + totalH <= top + height + 14f) {
             canvas.translate(0f, activeLayout.height + 10f)
             nextLayout.draw(canvas)
         }

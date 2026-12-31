@@ -60,7 +60,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import com.noescape.nekodeck.models.MediaMetadata
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -132,14 +132,15 @@ fun LyricsShareVideoDialog(
             )
         }
 
-    // Live looping preview clock so users see the Lens Glass card & lyrics animate immediately.
+    // Live 60fps looping preview clock so users see the Lens Glass card & karaoke sweep animate smoothly.
     var previewClockMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(clipWindow.durationMs, isExporting) {
         if (isExporting) return@LaunchedEffect
-        val start = System.currentTimeMillis()
+        val startNs = withFrameNanos { it }
+        val dur = clipWindow.durationMs.coerceAtLeast(1L)
         while (isActive) {
-            previewClockMs = (System.currentTimeMillis() - start) % clipWindow.durationMs.coerceAtLeast(1L)
-            delay(66L)
+            val nowNs = withFrameNanos { it }
+            previewClockMs = ((nowNs - startNs) / 1_000_000L) % dur
         }
     }
 
@@ -164,7 +165,7 @@ fun LyricsShareVideoDialog(
         exportProgress = 0
         statusText = "Preparing…"
         scope.launch {
-            val file =
+            val outcome =
                 LyricsShareVideoExporter.exportVideo(
                     context = context,
                     config = config,
@@ -175,13 +176,19 @@ fun LyricsShareVideoDialog(
                     onProgress = { exportProgress = it },
                 )
             isExporting = false
-            if (file == null) {
+            if (outcome == null) {
                 statusText = null
                 Toast.makeText(context, "Couldn't export video.", Toast.LENGTH_SHORT).show()
                 return@launch
             }
+            val file = outcome.file
             lastExportFile = file
-            statusText = "Video ready"
+            statusText =
+                when {
+                    outcome.hasAudio -> "Ready with music"
+                    includeAudio -> "Ready (audio unavailable — silent)"
+                    else -> "Ready (silent)"
+                }
             if (saveOnly) {
                 val saved =
                     withContext(Dispatchers.IO) {

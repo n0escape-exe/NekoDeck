@@ -660,7 +660,7 @@ fun LyricsEnhanced(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = "Share as video",
+                            text = "Share as video (music + lyrics)",
                             fontSize = 16.sp,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
