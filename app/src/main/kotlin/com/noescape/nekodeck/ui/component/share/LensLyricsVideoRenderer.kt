@@ -284,63 +284,69 @@ class LensLyricsVideoRenderer(
         )
         canvas.drawRoundRect(rect, cardRadius - 2f, cardRadius - 2f, cardInnerRimPaint)
 
-        // Internal layout: upper main section (~74%) + lower lens shelf (~26%)
-        val pad = 38f
-        val shelfHeight = cardH * 0.25f
+        // Internal layout: generous editorial spacing scaled per aspect ratio
+        val isWide = config.format == ShareVideoFormat.WIDE
+        val isStory = config.format == ShareVideoFormat.STORY
+        val pad = if (isWide) 62f else 48f
+        val colGap = if (isWide) 58f else 44f
+        val shelfHeight = cardH * (if (isWide) 0.24f else 0.23f)
         val upperBottom = cardBottom - shelfHeight
 
-        // 4. Upper-left Album Artwork (square rounded frame + faint blind slats accent)
+        // 4. Upper-left Album Artwork (square rounded frame + soft elevation shadow)
         val artMaxH = (upperBottom - cardTop) - pad * 1.9f
-        val artSize = minOf(cardW * 0.395f, artMaxH)
+        val artSize = minOf(cardW * (if (isWide) 0.34f else 0.375f), artMaxH)
         val artLeft = cardLeft + pad
         val artTop = cardTop + (upperBottom - cardTop - artSize) / 2f
         val artRect = RectF(artLeft, artTop, artLeft + artSize, artTop + artSize)
-        drawArtwork(canvas, artRect, 22f)
+        drawArtwork(canvas, artRect, if (isWide) 28f else 24f)
 
-        // 5. Upper-right Metadata, Synced Lyrics, Waveform & Transport
-        val rightLeft = artRect.right + 36f
+        // 5. Upper-right Metadata, Word-by-Word Lyrics, Refractive Waveform & Transport
+        val rightLeft = artRect.right + colGap
         val rightRight = cardRight - pad
-        val rightWidth = (rightRight - rightLeft).coerceAtLeast(160f)
+        val rightWidth = (rightRight - rightLeft).coerceAtLeast(180f)
 
-        // Micro header
-        val headerY = artTop + 18f
+        // Micro header (clean — no repetitive app branding)
+        val headerY = artTop + (if (isWide) 26f else 18f)
         val headerText =
             if (!config.album.isNullOrBlank()) "Now playing · ${config.album}"
-            else "Now playing · NekoDeck"
-        metaPaint.color = Color.argb(145, 255, 255, 255)
-        metaPaint.textSize = 19f
-        val truncatedHeader = TextUtils.ellipsize(headerText, TextPaint(metaPaint), rightWidth - 62f, TextUtils.TruncateAt.END).toString()
+            else "Now playing"
+        metaPaint.color = Color.argb(148, 255, 255, 255)
+        metaPaint.textSize = if (isWide) 22f else 19f
+        val truncatedHeader = TextUtils.ellipsize(headerText, TextPaint(metaPaint), rightWidth - 68f, TextUtils.TruncateAt.END).toString()
         canvas.drawText(truncatedHeader, rightLeft, headerY, metaPaint)
-        drawHeartIcon(canvas, rightRight - 14f, headerY - 7f, 10f)
+        drawHeartIcon(canvas, rightRight - 14f, headerY - 7f, if (isWide) 12f else 10f)
 
-        // Title & artist
-        val titleTop = headerY + 18f
+        // Title & artist with crisp vertical rhythm
+        titlePaint.textSize = if (isWide) 58f else 46f
+        artistPaint.textSize = if (isWide) 30f else 25f
+        val titleTop = headerY + (if (isWide) 28f else 22f)
         val titleText = TextUtils.ellipsize(config.title, titlePaint, rightWidth, TextUtils.TruncateAt.END).toString()
-        val titleBaseline = titleTop + 40f
+        val titleBaseline = titleTop + (if (isWide) 52f else 42f)
         canvas.drawText(titleText, rightLeft, titleBaseline, titlePaint)
 
         val artistText = TextUtils.ellipsize(config.artist, artistPaint, rightWidth, TextUtils.TruncateAt.END).toString()
-        val artistBaseline = titleBaseline + 32f
+        val artistBaseline = titleBaseline + (if (isWide) 42f else 36f)
         canvas.drawText(artistText, rightLeft, artistBaseline, artistPaint)
 
-        // Transport & waveform anchor at bottom of upper-right column
-        val controlsCenterY = artRect.bottom - 26f
-        val timeBaseline = controlsCenterY - 48f
-        val waveBottom = timeBaseline - 22f
-        val waveHeight = 46f
+        // Transport & refractive waveform anchored comfortably at bottom of upper-right column
+        val controlsCenterY = artRect.bottom - (if (isWide) 30f else 22f)
+        val timeBaseline = controlsCenterY - (if (isWide) 58f else 52f)
+        val waveBottom = timeBaseline - (if (isWide) 30f else 26f)
+        val waveHeight = if (isWide) 56f else 46f
         val waveTop = waveBottom - waveHeight
 
-        // Synced lyrics stage right between artist line and waveform
-        val lyricsTop = artistBaseline + 22f
-        val lyricsBottom = waveTop - 18f
+        // Single-line word-by-word lyrics stage centered cleanly with breathing room
+        val lyricsTop = artistBaseline + (if (isWide) 34f else if (isStory) 36f else 26f)
+        val lyricsBottom = waveTop - (if (isWide) 32f else 26f)
         if (lyricsBottom - lyricsTop > 38f) {
             drawLyricsStage(canvas, rightLeft, lyricsTop, rightWidth, lyricsBottom - lyricsTop, elapsedMs)
         }
 
-        // Waveform scrubber
+        // Refractive waveform scrubber
         drawWaveform(canvas, rightLeft, waveTop, rightWidth, waveHeight, progress, elapsedMs)
 
-        // Timestamps
+        // Timestamps aligned cleanly beneath capsule
+        timePaint.textSize = if (isWide) 22f else 20f
         timePaint.textAlign = Paint.Align.LEFT
         canvas.drawText(formatClock(elapsedMs), rightLeft, timeBaseline, timePaint)
         timePaint.textAlign = Paint.Align.RIGHT
@@ -400,7 +406,7 @@ class LensLyricsVideoRenderer(
             canvas.drawLine(sx, rect.top + 8f, sx, rect.bottom - 8f, slatPaint)
         }
         val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
+            this.shader = LinearGradient(
                 rect.left,
                 rect.top,
                 rect.left,
@@ -441,19 +447,20 @@ class LensLyricsVideoRenderer(
         val lineDur = (lineEnd - lineStart).coerceAtLeast(500L)
         val lineProgress = ((elapsedMs - lineStart).toFloat() / lineDur.toFloat()).coerceIn(0f, 1f)
 
+        val lyricSize = if (config.format == ShareVideoFormat.WIDE) 44f else 34f
         val wordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 34f
+            textSize = lyricSize
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 34f
+            textSize = lyricSize
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             color = ColorUtils.setAlphaComponent(config.accentColor, 95)
         }
 
         // Compute wrapped rows for this SINGLE active line only
         val spaceW = wordPaint.measureText(" ")
-        val rowHeight = 46f
+        val rowHeight = if (config.format == ShareVideoFormat.WIDE) 58f else 46f
         data class PlacedWord(val text: String, val x: Float, val row: Int, val w: Float, val idx: Int)
         val placed = mutableListOf<PlacedWord>()
         var cx = 0f
