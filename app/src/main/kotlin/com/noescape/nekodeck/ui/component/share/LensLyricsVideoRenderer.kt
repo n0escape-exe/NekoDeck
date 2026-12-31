@@ -157,7 +157,7 @@ class LensLyricsVideoRenderer(
             when (config.format) {
                 ShareVideoFormat.WIDE -> h * 0.74f
                 ShareVideoFormat.STORY -> cardW * 1.18f
-                ShareVideoFormat.SQUARE -> cardW * 0.68f
+                ShareVideoFormat.SQUARE -> cardW * 0.80f
             }
         val cardLeft = (w - cardW) / 2f
         val cardTop = (h - cardH) / 2f
@@ -242,17 +242,40 @@ class LensLyricsVideoRenderer(
         )
         canvas.drawRect(cardRect, bgPaint)
 
+        // Specular diagonal glass refraction sheen + top edge gloss
         bgPaint.shader = LinearGradient(
             cardLeft,
             cardTop,
-            cardLeft,
-            cardTop + cardH * 0.26f,
-            Color.argb(24, 255, 255, 255),
-            Color.TRANSPARENT,
+            cardRight,
+            cardTop + cardH * 0.62f,
+            intArrayOf(
+                Color.argb(34, 255, 255, 255),
+                Color.argb(12, 200, 232, 255),
+                Color.TRANSPARENT,
+                Color.argb(14, 255, 205, 224),
+                Color.TRANSPARENT,
+            ),
+            floatArrayOf(0f, 0.22f, 0.48f, 0.74f, 1f),
             Shader.TileMode.CLAMP,
         )
-        canvas.drawRect(cardLeft, cardTop, cardRight, cardTop + cardH * 0.26f, bgPaint)
+        canvas.drawRect(cardRect, bgPaint)
         canvas.restore()
+
+        // Delicate chromatic dispersion edge around the Liquid Glass card rim
+        val cardChromaCyan = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f
+            color = Color.argb(46, 98, 212, 255)
+        }
+        val cardChromaRose = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f
+            color = Color.argb(44, 255, 118, 152)
+        }
+        rect.set(cardLeft - 1.2f, cardTop - 0.8f, cardRight - 1.2f, cardBottom - 0.8f)
+        canvas.drawRoundRect(rect, cardRadius, cardRadius, cardChromaCyan)
+        rect.set(cardLeft + 1.2f, cardTop + 0.8f, cardRight + 1.2f, cardBottom + 0.8f)
+        canvas.drawRoundRect(rect, cardRadius, cardRadius, cardChromaRose)
 
         // Specular 1px glass border (brightest along top-left edge)
         cardBorderPaint.shader = LinearGradient(
@@ -335,11 +358,14 @@ class LensLyricsVideoRenderer(
         val waveHeight = if (isWide) 56f else 46f
         val waveTop = waveBottom - waveHeight
 
-        // Single-line word-by-word lyrics stage centered cleanly with breathing room
-        val lyricsTop = artistBaseline + (if (isWide) 34f else if (isStory) 36f else 26f)
-        val lyricsBottom = waveTop - (if (isWide) 32f else 26f)
-        if (lyricsBottom - lyricsTop > 38f) {
+        // Single-line word-by-word lyrics stage clipped strictly above waveform capsule
+        val lyricsTop = artistBaseline + (if (isWide) 30f else if (isStory) 32f else 22f)
+        val lyricsBottom = waveTop - (if (isWide) 28f else 22f)
+        if (lyricsBottom - lyricsTop > 32f) {
+            canvas.save()
+            canvas.clipRect(rightLeft - 4f, lyricsTop - 6f, rightRight + 4f, lyricsBottom + 4f)
             drawLyricsStage(canvas, rightLeft, lyricsTop, rightWidth, lyricsBottom - lyricsTop, elapsedMs)
+            canvas.restore()
         }
 
         // Refractive waveform scrubber
@@ -766,7 +792,7 @@ class LensLyricsVideoRenderer(
         canvas.drawCircle(left + 5f, headerY - 6f, 4f, liveDot)
         shelfLabelPaint.textAlign = Paint.Align.RIGHT
         shelfLabelPaint.color = Color.argb(122, 255, 255, 255)
-        canvas.drawText("${config.lines.size} lines · ${formatClock(config.durationMs)} · HD", right, headerY, shelfLabelPaint)
+        canvas.drawText("${config.lines.size} lines · ${formatClock(config.durationMs)}", right, headerY, shelfLabelPaint)
 
         // Recessed glass pill tray mirroring Lens Player's bottom shelf
         val trayTop = headerY + 18f

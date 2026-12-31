@@ -713,6 +713,31 @@ fun LyricsV2(
                             )
                         }
 
+                        Box(
+                            modifier =
+                                Modifier
+                                    .height(48.dp)
+                                    .background(
+                                        color = Color.White.copy(alpha = 0.16f),
+                                        shape = RoundedCornerShape(24.dp),
+                                    ).clickable {
+                                        selectedIndices.clear()
+                                        entriesWithWords.indices.forEach { idx ->
+                                            if (entriesWithWords[idx].text.isNotBlank()) {
+                                                selectedIndices.add(idx)
+                                            }
+                                        }
+                                    }.padding(horizontal = 18.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "All",
+                                color = Color.White,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+
                         Row(
                             modifier =
                                 Modifier
