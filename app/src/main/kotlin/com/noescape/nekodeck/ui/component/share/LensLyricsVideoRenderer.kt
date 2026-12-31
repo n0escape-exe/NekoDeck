@@ -336,16 +336,30 @@ class LensLyricsVideoRenderer(
         val rightRight = cardRight - pad
         val rightWidth = (rightRight - rightLeft).coerceAtLeast(180f)
 
-        // Micro header (clean — no repetitive app branding)
-        val headerY = artTop + (if (isWide) 26f else 18f)
+        // Micro header wrapped in a crisp translucent iOS Liquid Glass pill
+        val headerY = artTop + (if (isWide) 28f else 20f)
         val headerText =
             if (!config.album.isNullOrBlank()) "Now playing · ${config.album}"
             else "Now playing"
-        metaPaint.color = Color.argb(148, 255, 255, 255)
-        metaPaint.textSize = if (isWide) 22f else 19f
-        val truncatedHeader = TextUtils.ellipsize(headerText, TextPaint(metaPaint), rightWidth - 68f, TextUtils.TruncateAt.END).toString()
-        canvas.drawText(truncatedHeader, rightLeft, headerY, metaPaint)
-        drawHeartIcon(canvas, rightRight - 14f, headerY - 7f, if (isWide) 12f else 10f)
+        metaPaint.color = Color.argb(188, 255, 255, 255)
+        metaPaint.textSize = if (isWide) 20f else 17.5f
+        metaPaint.letterSpacing = 0.03f
+        val truncatedHeader = TextUtils.ellipsize(headerText, TextPaint(metaPaint), rightWidth - 96f, TextUtils.TruncateAt.END).toString()
+        val headerW = metaPaint.measureText(truncatedHeader)
+        val pillRect = RectF(rightLeft, headerY - (if (isWide) 24f else 21f), rightLeft + headerW + 38f, headerY + (if (isWide) 10f else 9f))
+        val pillFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(28, 255, 255, 255) }
+        val pillRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1f
+            color = Color.argb(56, 255, 255, 255)
+        }
+        canvas.drawRoundRect(pillRect, pillRect.height() / 2f, pillRect.height() / 2f, pillFill)
+        canvas.drawRoundRect(pillRect, pillRect.height() / 2f, pillRect.height() / 2f, pillRim)
+        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = config.accentColor }
+        canvas.drawCircle(pillRect.left + 15f, pillRect.centerY(), 4f, dotPaint)
+        canvas.drawText(truncatedHeader, pillRect.left + 26f, headerY, metaPaint)
+        metaPaint.letterSpacing = 0f
+        drawHeartIcon(canvas, rightRight - 14f, pillRect.centerY(), if (isWide) 12f else 10f)
 
         // Title & artist with crisp vertical rhythm
         titlePaint.textSize = if (isWide) 58f else 46f
@@ -575,7 +589,11 @@ class LensLyricsVideoRenderer(
         var charCursor = 0
         val rowCount = (placed.maxOfOrNull { it.row } ?: 0) + 1
         val totalH = rowCount * rowHeight
-        val entranceLift = ((1f - (lineProgress * 5.5f).coerceIn(0f, 1f)) * 11f)
+        // Silky iOS cubic ease-out entrance on every new lyric line
+        val enterRaw = (lineProgress * 5.2f).coerceIn(0f, 1f)
+        val enterEased = 1f - (1f - enterRaw) * (1f - enterRaw) * (1f - enterRaw)
+        val entranceLift = (1f - enterEased) * 14f
+        val lineAlphaScale = 0.35f + 0.65f * enterEased
         val baseTop = top + ((height - totalH) / 2f).coerceAtLeast(0f) + entranceLift + 28f
 
         for (pw in placed) {
@@ -588,20 +606,21 @@ class LensLyricsVideoRenderer(
             val isSinging = lineProgress >= startFrac && lineProgress <= endFrac
             val isSung = lineProgress > endFrac
 
-            val y = baseTop + pw.row * rowHeight - (if (isSinging) 3.5f * sin(wordProg * Math.PI).toFloat() else 0f)
+            val y = baseTop + pw.row * rowHeight - (if (isSinging) 4f * sin(wordProg * Math.PI).toFloat() else 0f)
             val x = left + pw.x
 
             if (isSinging) {
-                glowPaint.alpha = (78 * sin(wordProg * Math.PI).toFloat()).toInt().coerceIn(0, 110)
+                glowPaint.alpha = (84 * sin(wordProg * Math.PI).toFloat() * lineAlphaScale).toInt().coerceIn(0, 118)
                 canvas.drawText(pw.text, x, y + 1.5f, glowPaint)
             }
 
-            wordPaint.color =
+            val baseAlpha =
                 when {
-                    isSung -> Color.WHITE
-                    isSinging -> Color.argb((125 + 130 * wordProg).toInt().coerceIn(0, 255), 255, 255, 255)
-                    else -> Color.argb(72, 255, 255, 255)
+                    isSung -> 255f
+                    isSinging -> 130f + 125f * wordProg
+                    else -> 76f
                 }
+            wordPaint.color = Color.argb((baseAlpha * lineAlphaScale).toInt().coerceIn(0, 255), 255, 255, 255)
             canvas.drawText(pw.text, x, y, wordPaint)
         }
     }
@@ -784,53 +803,6 @@ class LensLyricsVideoRenderer(
             strokeCap = Paint.Cap.ROUND
         }
         canvas.drawLine(playheadX, capsule.top + 5f, playheadX, capsule.bottom - 5f, headPaint)
-    }
-
-    private fun drawTransportRow(canvas: Canvas, centerX: Float, centerY: Float) {
-        val playRadius = 29f
-        iconPaint.color = Color.WHITE
-        canvas.drawCircle(centerX, centerY, playRadius, iconPaint)
-
-        // Dark pause bars inside white play circle
-        iconPaint.color = Color.rgb(12, 10, 12)
-        val barW = 5.5f
-        val barH = 20f
-        rect.set(centerX - 8f, centerY - barH / 2f, centerX - 8f + barW, centerY + barH / 2f)
-        canvas.drawRoundRect(rect, 2f, 2f, iconPaint)
-        rect.set(centerX + 2.5f, centerY - barH / 2f, centerX + 2.5f + barW, centerY + barH / 2f)
-        canvas.drawRoundRect(rect, 2f, 2f, iconPaint)
-
-        // Previous / Next glyphs
-        iconPaint.color = Color.WHITE
-        drawSkipGlyph(canvas, centerX - 72f, centerY, forward = false)
-        drawSkipGlyph(canvas, centerX + 72f, centerY, forward = true)
-
-        // Shuffle / Repeat subtle indicators
-        iconStrokePaint.color = Color.argb(115, 255, 255, 255)
-        iconStrokePaint.strokeWidth = 2.4f
-        canvas.drawLine(centerX - 134f, centerY - 5f, centerX - 118f, centerY + 5f, iconStrokePaint)
-        canvas.drawLine(centerX - 134f, centerY + 5f, centerX - 118f, centerY - 5f, iconStrokePaint)
-
-        rect.set(centerX + 116f, centerY - 7f, centerX + 136f, centerY + 7f)
-        canvas.drawRoundRect(rect, 4f, 4f, iconStrokePaint)
-    }
-
-    private fun drawSkipGlyph(canvas: Canvas, cx: Float, cy: Float, forward: Boolean) {
-        val dir = if (forward) 1f else -1f
-        val p = Path().apply {
-            moveTo(cx - 7f * dir, cy - 9f)
-            lineTo(cx + 6f * dir, cy)
-            lineTo(cx - 7f * dir, cy + 9f)
-            close()
-        }
-        canvas.drawPath(p, iconPaint)
-        canvas.drawRect(
-            cx + 6f * dir - 1.5f,
-            cy - 9f,
-            cx + 6f * dir + 1.5f,
-            cy + 9f,
-            iconPaint,
-        )
     }
 
     private fun drawHeartIcon(canvas: Canvas, cx: Float, cy: Float, r: Float) {
