@@ -41,6 +41,7 @@ import com.noescape.nekodeck.widget.LoadWidgetInsightsUseCase
 import com.noescape.nekodeck.widget.MusicWidget
 import com.noescape.nekodeck.widget.MusicWidgetKeys
 import com.noescape.nekodeck.widget.NowPlayingCardWidget
+import com.noescape.nekodeck.widget.LensGlassWidget
 import com.noescape.nekodeck.widget.PlaybackCapsuleWidget
 import com.noescape.nekodeck.widget.PlaybackCommandWidget
 import com.noescape.nekodeck.widget.PlaybackDeckWidget
@@ -337,6 +338,7 @@ internal class MusicServiceWidgetUpdater(
                 WidgetTarget(NowPlayingCardWidget::class.java, NowPlayingCardWidget()),
                 WidgetTarget(PlaybackDeckWidget::class.java, PlaybackDeckWidget()),
                 WidgetTarget(AlbumArtWidget::class.java, AlbumArtWidget()),
+                WidgetTarget(LensGlassWidget::class.java, LensGlassWidget()),
                 WidgetTarget(PlaybackCapsuleWidget::class.java, PlaybackCapsuleWidget()),
                 WidgetTarget(PlaybackSpotlightWidget::class.java, PlaybackSpotlightWidget()),
                 WidgetTarget(PlaybackCommandWidget::class.java, PlaybackCommandWidget()),
@@ -352,6 +354,7 @@ internal class MusicServiceWidgetUpdater(
                 WidgetTarget(MusicWidget::class.java, MusicWidget()),
                 WidgetTarget(NowPlayingCardWidget::class.java, NowPlayingCardWidget()),
                 WidgetTarget(PlaybackDeckWidget::class.java, PlaybackDeckWidget()),
+                WidgetTarget(LensGlassWidget::class.java, LensGlassWidget()),
                 WidgetTarget(PlaybackCapsuleWidget::class.java, PlaybackCapsuleWidget()),
                 WidgetTarget(PlaybackSpotlightWidget::class.java, PlaybackSpotlightWidget()),
                 WidgetTarget(PlaybackCommandWidget::class.java, PlaybackCommandWidget()),

@@ -361,6 +361,18 @@
 </receiver>
 
 <receiver
+    android:name=".widget.LensGlassWidgetReceiver"
+    android:label="NekoDeck Lens Glass"
+    android:exported="true">
+    <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+    </intent-filter>
+    <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/widget_lens_glass_info" />
+</receiver>
+
+<receiver
     android:name=".widget.PlaybackCapsuleWidgetReceiver"
     android:label="@string/widget_playback_capsule_name"
     android:exported="true">
