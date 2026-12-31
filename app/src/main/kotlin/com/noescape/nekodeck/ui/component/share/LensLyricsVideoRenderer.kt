@@ -190,37 +190,54 @@ class LensLyricsVideoRenderer(
             metaPaint.textAlign = Paint.Align.LEFT
         }
 
-        // 3. Smoked translucent Liquid Glass container
+        // 3. Soft ambient outer shadow + smoked translucent Liquid Glass container
         val cardRect = RectF(cardLeft, cardTop, cardRight, cardBottom)
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(120, 0, 0, 0)
+        }
+        rect.set(cardLeft + 10f, cardTop + 26f, cardRight - 10f, cardBottom + 24f)
+        canvas.drawRoundRect(rect, cardRadius + 4f, cardRadius + 4f, shadowPaint)
+
         cardFillPaint.shader = LinearGradient(
             cardLeft,
             cardTop,
             cardRight,
             cardBottom,
             intArrayOf(
-                Color.argb(182, 26, 20, 22),
-                Color.argb(206, 16, 14, 17),
-                Color.argb(218, 11, 10, 13),
+                Color.argb(192, 28, 22, 25),
+                Color.argb(214, 15, 13, 17),
+                Color.argb(228, 9, 8, 12),
             ),
-            floatArrayOf(0f, 0.48f, 1f),
+            floatArrayOf(0f, 0.45f, 1f),
             Shader.TileMode.CLAMP,
         )
         canvas.drawRoundRect(cardRect, cardRadius, cardRadius, cardFillPaint)
 
-        // Subtle warm light bleed inside upper-left corner of the glass card
-        bgPaint.shader = RadialGradient(
-            cardLeft + cardW * 0.22f,
-            cardTop + cardH * 0.24f,
-            cardW * 0.48f,
-            intArrayOf(ColorUtils.setAlphaComponent(config.glowColor, 68), Color.TRANSPARENT),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP,
-        )
+        // Subtle warm light bleed inside upper-left corner of the glass card + top glass sheen
         canvas.save()
         clipPath.reset()
         clipPath.addRoundRect(cardRect, cardRadius, cardRadius, Path.Direction.CW)
         canvas.clipPath(clipPath)
+        bgPaint.shader = RadialGradient(
+            cardLeft + cardW * 0.20f,
+            cardTop + cardH * 0.22f,
+            cardW * 0.52f,
+            intArrayOf(ColorUtils.setAlphaComponent(config.glowColor, 78), Color.TRANSPARENT),
+            floatArrayOf(0f, 1f),
+            Shader.TileMode.CLAMP,
+        )
         canvas.drawRect(cardRect, bgPaint)
+
+        bgPaint.shader = LinearGradient(
+            cardLeft,
+            cardTop,
+            cardLeft,
+            cardTop + cardH * 0.26f,
+            Color.argb(24, 255, 255, 255),
+            Color.TRANSPARENT,
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(cardLeft, cardTop, cardRight, cardTop + cardH * 0.26f, bgPaint)
         canvas.restore()
 
         // Specular 1px glass border (brightest along top-left edge)
@@ -325,6 +342,15 @@ class LensLyricsVideoRenderer(
     }
 
     private fun drawArtwork(canvas: Canvas, rect: RectF, radius: Float) {
+        // Soft layered elevation shadow beneath the cover so it floats over the glass
+        val coverShadow = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (i in 1..3) {
+            coverShadow.color = Color.argb(38 - i * 8, 0, 0, 0)
+            val spread = i * 5f
+            val sr = RectF(rect.left - spread * 0.35f, rect.top + spread * 1.4f, rect.right + spread * 0.35f, rect.bottom + spread * 1.9f)
+            canvas.drawRoundRect(sr, radius + spread * 0.5f, radius + spread * 0.5f, coverShadow)
+        }
+
         val shader = artworkShader
         val bmp = config.artwork
         if (shader != null && bmp != null) {
@@ -349,16 +375,28 @@ class LensLyricsVideoRenderer(
             canvas.drawRoundRect(rect, radius, radius, artPaint)
         }
 
-        // Subtle glass blind seams inspired by the Lens Player transition
+        // Subtle glass blind seams + faint top specular reflection
         val slats = 5
         val slatPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(18, 0, 0, 0)
-            strokeWidth = 1.5f
+            color = Color.argb(16, 0, 0, 0)
+            strokeWidth = 1.4f
         }
         for (i in 1 until slats) {
             val sx = rect.left + rect.width() * (i / slats.toFloat())
             canvas.drawLine(sx, rect.top + 8f, sx, rect.bottom - 8f, slatPaint)
         }
+        val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                rect.left,
+                rect.top,
+                rect.left,
+                rect.top + rect.height() * 0.32f,
+                Color.argb(30, 255, 255, 255),
+                Color.TRANSPARENT,
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRoundRect(rect, radius, radius, sheenPaint)
         canvas.drawRoundRect(rect, radius, radius, artBorderPaint)
     }
 
@@ -452,26 +490,160 @@ class LensLyricsVideoRenderer(
         progress: Float,
         elapsedMs: Long,
     ) {
+        // Recessed Liquid Glass track capsule behind the waveform
+        val capPadX = 10f
+        val capPadY = 8f
+        val capsule = RectF(left - capPadX, top - capPadY, left + width + capPadX, top + height + capPadY)
+        val capRadius = capsule.height() / 2f
+
+        val capFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                capsule.left,
+                capsule.top,
+                capsule.left,
+                capsule.bottom,
+                Color.argb(72, 255, 255, 255),
+                Color.argb(18, 0, 0, 0),
+                Shader.TileMode.CLAMP,
+            )
+            alpha = 46
+        }
+        canvas.drawRoundRect(capsule, capRadius, capRadius, capFill)
+
+        val capBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.1f
+            color = Color.argb(36, 255, 255, 255)
+        }
+        canvas.drawRoundRect(capsule, capRadius, capRadius, capBorder)
+
+        // Subtle chromatic glass refraction wash along the capsule edge
+        val playheadX = left + width * progress
+        val lensHalfW = 30f
+        val lensLeft = (playheadX - lensHalfW).coerceAtLeast(capsule.left + 2f)
+        val lensRight = (playheadX + lensHalfW).coerceAtMost(capsule.right - 2f)
+        val lensRect = RectF(lensLeft, capsule.top + 1.5f, lensRight, capsule.bottom - 1.5f)
+        val lensRadius = lensRect.height() / 2f
+
+        // 1. Chromatic dispersion tint around the refractive playhead lens (cyan left / warm red right)
+        val prismCyan = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(68, 92, 210, 255)
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f
+        }
+        val prismRed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(68, 255, 112, 138)
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f
+        }
+        rect.set(lensRect.left - 1.8f, lensRect.top, lensRect.right - 1.8f, lensRect.bottom)
+        canvas.drawRoundRect(rect, lensRadius, lensRadius, prismCyan)
+        rect.set(lensRect.left + 1.8f, lensRect.top, lensRect.right + 1.8f, lensRect.bottom)
+        canvas.drawRoundRect(rect, lensRadius, lensRadius, prismRed)
+
+        // 2. Optical magnification waveform bars (bars inside the lens magnify and brighten!)
         val gap = 4.5f
         val barW = ((width - gap * (barCount - 1)) / barCount).coerceAtLeast(2f)
         val centerY = top + height / 2f
         val playedBars = (progress * barCount).coerceIn(0f, barCount.toFloat())
 
         for (i in 0 until barCount) {
-            val x = left + i * (barW + gap)
+            val baseX = left + i * (barW + gap)
+            val barCenter = baseX + barW / 2f
+            val distPx = abs(barCenter - playheadX)
+            val inLens = distPx < lensHalfW + 8f
+            val lensFactor = (1f - (distPx / (lensHalfW + 8f))).coerceIn(0f, 1f)
+
             val isPlayed = i <= playedBars
-            val distFromHead = abs(i - playedBars)
-            val bounce = if (distFromHead < 3.5f) {
-                1f + 0.16f * sin(elapsedMs * 0.012f + i * 0.9f) * (1f - distFromHead / 3.5f)
+            val bounce = if (inLens) {
+                1f + 0.24f * lensFactor + 0.10f * sin(elapsedMs * 0.015f + i * 0.85f) * lensFactor
             } else {
                 1f
             }
-            val bh = (barHeights[i] * height * bounce).coerceIn(5f, height)
+            val magnifiedW = barW * (1f + 0.34f * lensFactor * lensFactor)
+            val bh = (barHeights[i] * height * bounce).coerceIn(5f, height + 8f * lensFactor)
             val yTop = centerY - bh / 2f
-            barPaint.color = if (isPlayed) Color.argb(242, 255, 255, 255) else Color.argb(72, 255, 255, 255)
-            rect.set(x, yTop, x + barW, yTop + bh)
-            canvas.drawRoundRect(rect, barW / 2f, barW / 2f, barPaint)
+
+            // Subtle chromatic offset halo on bars refracted right inside the glass lens
+            if (lensFactor > 0.35f) {
+                val chromaAlpha = (72 * lensFactor).toInt()
+                barPaint.color = Color.argb(chromaAlpha, 110, 215, 255)
+                rect.set(barCenter - magnifiedW / 2f - 1.5f, yTop, barCenter + magnifiedW / 2f - 1.5f, yTop + bh)
+                canvas.drawRoundRect(rect, magnifiedW / 2f, magnifiedW / 2f, barPaint)
+                barPaint.color = Color.argb(chromaAlpha, 255, 118, 148)
+                rect.set(barCenter - magnifiedW / 2f + 1.5f, yTop, barCenter + magnifiedW / 2f + 1.5f, yTop + bh)
+                canvas.drawRoundRect(rect, magnifiedW / 2f, magnifiedW / 2f, barPaint)
+            }
+
+            barPaint.color =
+                when {
+                    lensFactor > 0.3f -> Color.WHITE
+                    isPlayed -> Color.argb(232, 255, 255, 255)
+                    else -> Color.argb(66, 255, 255, 255)
+                }
+            rect.set(barCenter - magnifiedW / 2f, yTop, barCenter + magnifiedW / 2f, yTop + bh)
+            canvas.drawRoundRect(rect, magnifiedW / 2f, magnifiedW / 2f, barPaint)
         }
+
+        // 3. Refractive glass playhead lens dome overlay (top caustic + crisp specular rim + prism line)
+        val lensFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                lensRect.left,
+                lensRect.top,
+                lensRect.left,
+                lensRect.bottom,
+                intArrayOf(
+                    Color.argb(74, 255, 255, 255),
+                    Color.argb(14, 255, 255, 255),
+                    Color.argb(38, 255, 255, 255),
+                ),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRoundRect(lensRect, lensRadius, lensRadius, lensFill)
+
+        val lensRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f
+            shader = LinearGradient(
+                lensRect.left,
+                lensRect.top,
+                lensRect.right,
+                lensRect.bottom,
+                intArrayOf(
+                    Color.argb(215, 255, 255, 255),
+                    Color.argb(58, 255, 255, 255),
+                    Color.argb(165, 255, 255, 255),
+                ),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRoundRect(lensRect, lensRadius, lensRadius, lensRim)
+
+        // Bright curved top caustic reflection
+        val causticPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f
+            strokeCap = Paint.Cap.ROUND
+            color = Color.argb(190, 255, 255, 255)
+        }
+        canvas.drawLine(
+            lensRect.left + lensRadius * 0.65f,
+            lensRect.top + 3.2f,
+            lensRect.right - lensRadius * 0.65f,
+            lensRect.top + 3.2f,
+            causticPaint,
+        )
+
+        // Razor-sharp optical playhead indicator line
+        val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(220, 255, 255, 255)
+            strokeWidth = 1.6f
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawLine(playheadX, capsule.top + 5f, playheadX, capsule.bottom - 5f, headPaint)
     }
 
     private fun drawTransportRow(canvas: Canvas, centerX: Float, centerY: Float) {
@@ -542,10 +714,13 @@ class LensLyricsVideoRenderer(
     ) {
         val headerY = top + 30f
         shelfLabelPaint.textAlign = Paint.Align.LEFT
-        shelfLabelPaint.color = Color.argb(132, 255, 255, 255)
-        canvas.drawText("NekoDeck", left, headerY, shelfLabelPaint)
+        shelfLabelPaint.color = Color.argb(148, 255, 255, 255)
+        canvas.drawText("NekoDeck", left + 16f, headerY, shelfLabelPaint)
+        val liveDot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = config.accentColor }
+        canvas.drawCircle(left + 5f, headerY - 6f, 4f, liveDot)
         shelfLabelPaint.textAlign = Paint.Align.RIGHT
-        canvas.drawText("${config.lines.size} lines · ${formatClock(config.durationMs)}", right, headerY, shelfLabelPaint)
+        shelfLabelPaint.color = Color.argb(122, 255, 255, 255)
+        canvas.drawText("${config.lines.size} lines · ${formatClock(config.durationMs)} · HD", right, headerY, shelfLabelPaint)
 
         // Recessed glass pill tray mirroring Lens Player's bottom shelf
         val trayTop = headerY + 18f
@@ -581,6 +756,22 @@ class LensLyricsVideoRenderer(
             )
         }
         canvas.drawRoundRect(lensRect, trayRadius - 4f, trayRadius - 4f, lensFill)
+
+        // Subtle chromatic dispersion fringes on the moving bottom glass lens
+        val prismCyan = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f
+            color = Color.argb(62, 92, 210, 255)
+        }
+        val prismRed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f
+            color = Color.argb(62, 255, 112, 138)
+        }
+        rect.set(lensRect.left - 1.5f, lensRect.top, lensRect.right - 1.5f, lensRect.bottom)
+        canvas.drawRoundRect(rect, trayRadius - 4f, trayRadius - 4f, prismCyan)
+        rect.set(lensRect.left + 1.5f, lensRect.top, lensRect.right + 1.5f, lensRect.bottom)
+        canvas.drawRoundRect(rect, trayRadius - 4f, trayRadius - 4f, prismRed)
 
         val lensRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
