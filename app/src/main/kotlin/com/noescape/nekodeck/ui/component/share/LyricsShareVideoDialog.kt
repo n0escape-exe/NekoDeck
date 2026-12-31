@@ -91,6 +91,7 @@ fun LyricsShareVideoDialog(
     var cardStyle by remember { mutableStateOf(VideoCardStyle.LENS_GLASS) }
     var includeAudio by remember { mutableStateOf(true) }
     var resolvedCanvasUrl by remember { mutableStateOf(lockedCanvasUrl) }
+    var resolvedCanvasSource by remember { mutableStateOf<com.noescape.nekodeck.canvas.CanvasSource?>(null) }
     var useMotionBackdrop by remember { mutableStateOf(!lockedCanvasUrl.isNullOrBlank()) }
     var artworkBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var extractedPeaks by remember { mutableStateOf<FloatArray?>(null) }
@@ -109,7 +110,7 @@ fun LyricsShareVideoDialog(
                         com.noescape.nekodeck.ui.player.CanvasArtworkPlaybackCache
                             .get(lockedSongId, preferCachedOnly = true)
                     val cachedUrl = cached?.preferredVerticalAnimationUrl ?: cached?.preferredAnimationUrl
-                    if (!cachedUrl.isNullOrBlank()) return@runCatching cachedUrl
+                    if (cached != null && !cachedUrl.isNullOrBlank()) return@runCatching cachedUrl to cached.source
 
                     val apple =
                         com.noescape.nekodeck.canvas.NekoDeckCanvas.getBySongArtist(
@@ -119,7 +120,7 @@ fun LyricsShareVideoDialog(
                             source = com.noescape.nekodeck.canvas.CanvasSource.APPLE_MUSIC,
                         )
                     val appleUrl = apple?.preferredVerticalAnimationUrl ?: apple?.preferredAnimationUrl
-                    if (!appleUrl.isNullOrBlank()) return@runCatching appleUrl
+                    if (apple != null && !appleUrl.isNullOrBlank()) return@runCatching appleUrl to apple.source
 
                     val better =
                         com.noescape.nekodeck.canvas.NekoDeckCanvas.getBySongArtist(
@@ -129,7 +130,7 @@ fun LyricsShareVideoDialog(
                             source = com.noescape.nekodeck.canvas.CanvasSource.BETTER_LYRICS,
                         )
                     val betterUrl = better?.preferredVerticalAnimationUrl ?: better?.preferredAnimationUrl
-                    if (!betterUrl.isNullOrBlank()) return@runCatching betterUrl
+                    if (better != null && !betterUrl.isNullOrBlank()) return@runCatching betterUrl to better.source
 
                     val tidal =
                         com.noescape.nekodeck.canvas.TidalCanvasProvider.getBySongArtist(
@@ -137,11 +138,13 @@ fun LyricsShareVideoDialog(
                             artist = primaryArtist,
                             storefront = "us",
                         )
-                    tidal?.preferredVerticalAnimationUrl ?: tidal?.preferredAnimationUrl
+                    val tidalUrl = tidal?.preferredVerticalAnimationUrl ?: tidal?.preferredAnimationUrl
+                    if (tidal != null && !tidalUrl.isNullOrBlank()) tidalUrl to tidal.source else null
                 }.getOrNull()
             }
-        if (!found.isNullOrBlank()) {
-            resolvedCanvasUrl = found
+        if (found != null && found.first.isNotBlank()) {
+            resolvedCanvasUrl = found.first
+            resolvedCanvasSource = found.second
             useMotionBackdrop = true
         }
     }
@@ -180,8 +183,9 @@ fun LyricsShareVideoDialog(
         }
     }
 
+    val showLiveMotion = useMotionBackdrop && !resolvedCanvasUrl.isNullOrBlank()
     val config =
-        remember(lockedSongId, lockedTitle, lockedArtists, lockedAlbum, clipWindow, artworkBitmap, format, cardStyle, extractedPeaks, accentColor, glowColor) {
+        remember(lockedSongId, lockedTitle, lockedArtists, lockedAlbum, clipWindow, artworkBitmap, format, cardStyle, extractedPeaks, accentColor, glowColor, showLiveMotion) {
             LensVideoConfig(
                 songId = lockedSongId,
                 title = lockedTitle,
@@ -195,6 +199,7 @@ fun LyricsShareVideoDialog(
                 glowColor = glowColor,
                 style = cardStyle,
                 waveformPeaks = extractedPeaks,
+                transparentBackdrop = showLiveMotion,
             )
         }
 
@@ -377,30 +382,39 @@ fun LyricsShareVideoDialog(
                     }
                 }
 
-                // Live Lens Glass video preview
+                // Live Lens Glass video preview (with real looping Canvas Motion Art underneath when active!)
                 Box(
                     modifier =
                         Modifier
                             .fillMaxWidth()
+                            .aspectRatio(
+                                when (format) {
+                                    ShareVideoFormat.STORY -> 9f / 16f
+                                    ShareVideoFormat.WIDE -> 16f / 9f
+                                    ShareVideoFormat.SQUARE -> 1f
+                                },
+                            )
                             .clip(RoundedCornerShape(20.dp))
                             .background(Color(0xFF060405))
                             .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(20.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
+                    if (showLiveMotion) {
+                        com.noescape.nekodeck.ui.player.CanvasArtworkPlayer(
+                            source = resolvedCanvasSource ?: com.noescape.nekodeck.canvas.CanvasSource.APPLE_MUSIC,
+                            primaryUrl = resolvedCanvasUrl,
+                            fallbackUrl = null,
+                            isPlaying = true,
+                            resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
+                    }
                     Image(
                         bitmap = previewBitmap.asImageBitmap(),
                         contentDescription = "Lyrics video preview",
                         contentScale = ContentScale.Fit,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(
-                                    when (format) {
-                                        ShareVideoFormat.STORY -> 9f / 16f
-                                        ShareVideoFormat.WIDE -> 16f / 9f
-                                        ShareVideoFormat.SQUARE -> 1f
-                                    },
-                                ),
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
 
