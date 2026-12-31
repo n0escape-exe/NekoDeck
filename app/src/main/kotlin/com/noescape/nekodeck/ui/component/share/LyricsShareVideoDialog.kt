@@ -77,6 +77,14 @@ fun LyricsShareVideoDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    // Freeze the song snapshot when the dialog opens so skipping tracks in the background never mutates the export.
+    val lockedSongId = remember { mediaMetadata?.id.orEmpty() }
+    val lockedTitle = remember { songTitle }
+    val lockedArtists = remember { artists }
+    val lockedAlbum = remember { mediaMetadata?.album?.title }
+    val lockedArtworkUrl = remember { mediaMetadata?.thumbnailUrl }
+    val lockedLines = remember { lines }
+
     var format by remember { mutableStateOf(ShareVideoFormat.SQUARE) }
     var includeAudio by remember { mutableStateOf(true) }
     var artworkBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -89,10 +97,10 @@ fun LyricsShareVideoDialog(
     var statusText by remember { mutableStateOf<String?>(null) }
     var lastExportFile by remember { mutableStateOf<File?>(null) }
 
-    val clipWindow = remember(lines) { buildVideoClipWindow(lines) }
+    val clipWindow = remember(lockedLines) { buildVideoClipWindow(lockedLines) }
 
-    LaunchedEffect(mediaMetadata?.thumbnailUrl) {
-        val url = mediaMetadata?.thumbnailUrl ?: return@LaunchedEffect
+    LaunchedEffect(lockedArtworkUrl) {
+        val url = lockedArtworkUrl ?: return@LaunchedEffect
         val loaded =
             withContext(Dispatchers.IO) {
                 runCatching {
@@ -118,12 +126,12 @@ fun LyricsShareVideoDialog(
     }
 
     val config =
-        remember(mediaMetadata, songTitle, artists, clipWindow, artworkBitmap, format, accentColor, glowColor) {
+        remember(lockedSongId, lockedTitle, lockedArtists, lockedAlbum, clipWindow, artworkBitmap, format, accentColor, glowColor) {
             LensVideoConfig(
-                songId = mediaMetadata?.id.orEmpty(),
-                title = songTitle,
-                artist = artists,
-                album = mediaMetadata?.album?.title,
+                songId = lockedSongId,
+                title = lockedTitle,
+                artist = lockedArtists,
+                album = lockedAlbum,
                 lines = clipWindow.relativeLines,
                 artwork = artworkBitmap,
                 format = format,
@@ -159,7 +167,7 @@ fun LyricsShareVideoDialog(
         if (isExporting) return
         val cached = lastExportFile
         if (cached != null && cached.exists() && cached.length() > 0L && !saveOnly) {
-            LyricsShareVideoExporter.shareVideoFile(context, cached, songTitle)
+            LyricsShareVideoExporter.shareVideoFile(context, cached, lockedTitle)
             return
         }
         isExporting = true
@@ -195,7 +203,7 @@ fun LyricsShareVideoDialog(
                 if (saveOnly) {
                     val saved =
                         withContext(Dispatchers.IO) {
-                            LyricsShareVideoExporter.saveVideoToGallery(context, file, songTitle)
+                            LyricsShareVideoExporter.saveVideoToGallery(context, file, lockedTitle)
                         }
                     Toast.makeText(
                         context,
@@ -203,7 +211,7 @@ fun LyricsShareVideoDialog(
                         Toast.LENGTH_SHORT,
                     ).show()
                 } else {
-                    LyricsShareVideoExporter.shareVideoFile(context, file, songTitle)
+                    LyricsShareVideoExporter.shareVideoFile(context, file, lockedTitle)
                 }
             }
     }
