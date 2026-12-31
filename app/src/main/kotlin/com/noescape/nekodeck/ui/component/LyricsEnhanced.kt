@@ -170,6 +170,10 @@ fun LyricsEnhanced(
     var showShareDialog by remember { mutableStateOf(false) }
     var shareDialogData by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     var showShareImageDialog by remember { mutableStateOf(false) }
+    var showShareVideoDialog by remember { mutableStateOf(false) }
+    var shareVideoLines by remember {
+        mutableStateOf<List<com.noescape.nekodeck.ui.component.share.ShareVideoLine>>(emptyList())
+    }
 
     val showTranslations =
         preparedLyrics?.hasTranslations == true && preferences?.showTranslations == true
@@ -398,6 +402,25 @@ fun LyricsEnhanced(
                     .filter { line -> line.selectionId in selectedLineKeySet }
                     .joinToString("\n") { line -> line.text }
             if (selectedLyricsText.isNotBlank()) {
+                shareVideoLines =
+                    if (isSynced) {
+                        syncedLyrics.lines.mapNotNull { line ->
+                            val text = line.lineText()
+                            if (text.isBlank() || line.selectionKey(text) !in selectedLineKeySet) {
+                                null
+                            } else {
+                                com.noescape.nekodeck.ui.component.share.ShareVideoLine(
+                                    text = text,
+                                    startMs = line.start.toLong().takeIf { it >= 0L },
+                                    endMs = line.end.toLong().takeIf { it > line.start.toLong() },
+                                )
+                            }
+                        }
+                    } else {
+                        selectionLines
+                            .filter { it.selectionId in selectedLineKeySet }
+                            .map { com.noescape.nekodeck.ui.component.share.ShareVideoLine(it.text, null, null) }
+                    }
                 shareDialogData =
                     Triple(
                         selectedLyricsText,
@@ -623,6 +646,29 @@ fun LyricsEnhanced(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
+                                .clickable {
+                                    shareDialogData = Triple(lyricsText, songTitle, artists)
+                                    showShareVideoDialog = true
+                                    showShareDialog = false
+                                }.padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.share),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "Share as video",
+                            fontSize = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
                                 .padding(top = 8.dp, bottom = 4.dp),
                         horizontalArrangement = Arrangement.End,
                     ) {
@@ -648,6 +694,17 @@ fun LyricsEnhanced(
             mediaMetadata = mediaMetadata,
             payload = LyricsSharePayload(lyricsText, songTitle, artists),
             onDismissRequest = { showShareImageDialog = false },
+        )
+    }
+
+    if (showShareVideoDialog && shareDialogData != null) {
+        val (_, songTitle, artists) = shareDialogData!!
+        com.noescape.nekodeck.ui.component.share.LyricsShareVideoDialog(
+            mediaMetadata = mediaMetadata,
+            songTitle = songTitle,
+            artists = artists,
+            lines = shareVideoLines,
+            onDismissRequest = { showShareVideoDialog = false },
         )
     }
 }

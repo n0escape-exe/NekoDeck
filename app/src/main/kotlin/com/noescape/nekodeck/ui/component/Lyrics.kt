@@ -581,6 +581,10 @@ fun Lyrics(
     var showShareDialog by remember { mutableStateOf(false) }
     var shareDialogData by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     var showShareImageDialog by remember { mutableStateOf(false) }
+    var showShareVideoDialog by remember { mutableStateOf(false) }
+    var shareVideoLines by remember {
+        mutableStateOf<List<com.noescape.nekodeck.ui.component.share.ShareVideoLine>>(emptyList())
+    }
 
     var isSelectionModeActive by rememberSaveable { mutableStateOf(false) }
     val selectedIndices = remember { mutableStateListOf<Int>() }
@@ -2516,6 +2520,18 @@ fun Lyrics(
                                                         .joinToString("\n")
 
                                                 if (selectedLyricsText.isNotBlank()) {
+                                                    shareVideoLines =
+                                                        sortedIndices.mapNotNull { idx ->
+                                                            val entry = lines.getOrNull(idx) ?: return@mapNotNull null
+                                                            val nextTime = lines.getOrNull(idx + 1)?.time
+                                                            val start = entry.time.takeIf { it >= 0L && isSynced }
+                                                            val end = nextTime?.takeIf { start != null && it > start }
+                                                            com.noescape.nekodeck.ui.component.share.ShareVideoLine(
+                                                                text = entry.text,
+                                                                startMs = start,
+                                                                endMs = end,
+                                                            )
+                                                        }
                                                     shareDialogData =
                                                         Triple(
                                                             selectedLyricsText,
@@ -2629,6 +2645,30 @@ fun Lyrics(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
+                                    .clickable {
+                                        shareDialogData = Triple(lyricsText, songTitle, artists)
+                                        showShareVideoDialog = true
+                                        showShareDialog = false
+                                    }.padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.share),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = "Share as video",
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
                                     .padding(top = 8.dp, bottom = 4.dp),
                             horizontalArrangement = Arrangement.End,
                         ) {
@@ -2654,6 +2694,17 @@ fun Lyrics(
                 mediaMetadata = mediaMetadata,
                 payload = LyricsSharePayload(lyricsText, songTitle, artists),
                 onDismissRequest = { showShareImageDialog = false },
+            )
+        }
+
+        if (showShareVideoDialog && shareDialogData != null) {
+            val (_, songTitle, artists) = shareDialogData!!
+            com.noescape.nekodeck.ui.component.share.LyricsShareVideoDialog(
+                mediaMetadata = mediaMetadata,
+                songTitle = songTitle,
+                artists = artists,
+                lines = shareVideoLines,
+                onDismissRequest = { showShareVideoDialog = false },
             )
         }
     }

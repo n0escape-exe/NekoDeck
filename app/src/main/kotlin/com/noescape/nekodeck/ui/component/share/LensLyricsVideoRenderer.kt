@@ -1,0 +1,611 @@
+package com.noescape.nekodeck.ui.component.share
+
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
+import androidx.core.graphics.ColorUtils
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.random.Random
+
+enum class ShareVideoFormat(
+    val label: String,
+    val width: Int,
+    val height: Int,
+) {
+    SQUARE("1:1 Square", 1080, 1080),
+    STORY("9:16 Story", 1080, 1920),
+}
+
+data class ShareVideoLine(
+    val text: String,
+    val startMs: Long?,
+    val endMs: Long?,
+)
+
+data class LensVideoConfig(
+    val songId: String,
+    val title: String,
+    val artist: String,
+    val album: String?,
+    val lines: List<ShareVideoLine>,
+    val artwork: Bitmap?,
+    val format: ShareVideoFormat,
+    val durationMs: Long,
+    val accentColor: Int,
+    val glowColor: Int,
+)
+
+/**
+ * Pure Canvas renderer for the Lens Liquid Glass music + lyrics share video card.
+ * Designed to run efficiently inside a Media3 BitmapOverlay on the export GL thread
+ * as well as in the live preview dialog.
+ */
+class LensLyricsVideoRenderer(
+    private val config: LensVideoConfig,
+) {
+    val width: Int = config.format.width
+    val height: Int = config.format.height
+
+    private val barCount = 48
+    private val barHeights: FloatArray = generateWaveform(config.songId.hashCode(), barCount)
+
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cardFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cardBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+    }
+    private val cardInnerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f
+    }
+    private val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(26, 255, 255, 255)
+        strokeWidth = 1.4f
+    }
+    private val artPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val artBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f
+        color = Color.argb(56, 255, 255, 255)
+    }
+    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val iconStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(150, 255, 255, 255)
+        textSize = 22f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+    }
+    private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = 46f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    }
+    private val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(168, 255, 255, 255)
+        textSize = 26f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+    }
+    private val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(145, 255, 255, 255)
+        textSize = 20f
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+    }
+    private val lyricActivePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = 31f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    }
+    private val lyricDimPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(92, 255, 255, 255)
+        textSize = 25f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    }
+    private val shelfLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(122, 255, 255, 255)
+        textSize = 19f
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+    }
+
+    private val rect = RectF()
+    private val clipPath = Path()
+    private val shaderMatrix = Matrix()
+    private val artworkShader: BitmapShader? =
+        config.artwork?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+
+    fun render(canvas: Canvas, elapsedMs: Long) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val dur = config.durationMs.coerceAtLeast(1L)
+        val progress = (elapsedMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+
+        // 1. Deep near-black canvas
+        canvas.drawColor(Color.rgb(6, 4, 5))
+
+        // 2. Ambient radial glow echoing album cover (upper-left hero glow + subtle right balance)
+        val cardW = w * 0.875f
+        val cardH = if (config.format == ShareVideoFormat.STORY) cardW * 0.96f else cardW * 0.675f
+        val cardLeft = (w - cardW) / 2f
+        val cardTop = (h - cardH) / 2f
+        val cardRight = cardLeft + cardW
+        val cardBottom = cardTop + cardH
+        val cardRadius = 36f
+
+        val pulse = 0.92f + 0.08f * sin(elapsedMs * 0.0028f)
+        val primaryGlow = ColorUtils.setAlphaComponent(config.glowColor, (165 * pulse).toInt().coerceIn(0, 220))
+        val secondaryGlow = ColorUtils.setAlphaComponent(config.accentColor, 46)
+
+        bgPaint.shader = RadialGradient(
+            cardLeft + cardW * 0.18f,
+            cardTop + cardH * 0.10f,
+            w * 0.72f,
+            intArrayOf(primaryGlow, ColorUtils.setAlphaComponent(config.glowColor, 58), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.42f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(0f, 0f, w, h, bgPaint)
+
+        bgPaint.shader = RadialGradient(
+            cardRight - cardW * 0.12f,
+            cardBottom - cardH * 0.08f,
+            w * 0.52f,
+            intArrayOf(secondaryGlow, Color.TRANSPARENT),
+            floatArrayOf(0f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(0f, 0f, w, h, bgPaint)
+
+        // For 9:16 story, place a subtle header watermark above the card
+        if (config.format == ShareVideoFormat.STORY) {
+            val topLabel = "NEKODECK · LYRICS VIDEO"
+            metaPaint.textAlign = Paint.Align.CENTER
+            metaPaint.color = Color.argb(115, 255, 255, 255)
+            metaPaint.letterSpacing = 0.16f
+            metaPaint.textSize = 22f
+            canvas.drawText(topLabel, w / 2f, cardTop - 54f, metaPaint)
+            metaPaint.letterSpacing = 0f
+            metaPaint.textAlign = Paint.Align.LEFT
+        }
+
+        // 3. Smoked translucent Liquid Glass container
+        val cardRect = RectF(cardLeft, cardTop, cardRight, cardBottom)
+        cardFillPaint.shader = LinearGradient(
+            cardLeft,
+            cardTop,
+            cardRight,
+            cardBottom,
+            intArrayOf(
+                Color.argb(182, 26, 20, 22),
+                Color.argb(206, 16, 14, 17),
+                Color.argb(218, 11, 10, 13),
+            ),
+            floatArrayOf(0f, 0.48f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRoundRect(cardRect, cardRadius, cardRadius, cardFillPaint)
+
+        // Subtle warm light bleed inside upper-left corner of the glass card
+        bgPaint.shader = RadialGradient(
+            cardLeft + cardW * 0.22f,
+            cardTop + cardH * 0.24f,
+            cardW * 0.48f,
+            intArrayOf(ColorUtils.setAlphaComponent(config.glowColor, 68), Color.TRANSPARENT),
+            floatArrayOf(0f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.save()
+        clipPath.reset()
+        clipPath.addRoundRect(cardRect, cardRadius, cardRadius, Path.Direction.CW)
+        canvas.clipPath(clipPath)
+        canvas.drawRect(cardRect, bgPaint)
+        canvas.restore()
+
+        // Specular 1px glass border (brightest along top-left edge)
+        cardBorderPaint.shader = LinearGradient(
+            cardLeft,
+            cardTop,
+            cardRight,
+            cardBottom,
+            intArrayOf(
+                Color.argb(132, 255, 255, 255),
+                Color.argb(48, 255, 255, 255),
+                Color.argb(24, 255, 255, 255),
+                Color.argb(58, 255, 255, 255),
+            ),
+            floatArrayOf(0f, 0.35f, 0.72f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRoundRect(cardRect, cardRadius, cardRadius, cardBorderPaint)
+
+        val innerInset = 2.5f
+        rect.set(cardLeft + innerInset, cardTop + innerInset, cardRight - innerInset, cardBottom - innerInset)
+        cardInnerRimPaint.shader = LinearGradient(
+            cardLeft,
+            cardTop,
+            cardLeft,
+            cardTop + cardH * 0.35f,
+            Color.argb(42, 255, 255, 255),
+            Color.TRANSPARENT,
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRoundRect(rect, cardRadius - 2f, cardRadius - 2f, cardInnerRimPaint)
+
+        // Internal layout: upper main section (~74%) + lower lens shelf (~26%)
+        val pad = 38f
+        val shelfHeight = cardH * 0.25f
+        val upperBottom = cardBottom - shelfHeight
+
+        // 4. Upper-left Album Artwork (square rounded frame + faint blind slats accent)
+        val artMaxH = (upperBottom - cardTop) - pad * 1.9f
+        val artSize = minOf(cardW * 0.395f, artMaxH)
+        val artLeft = cardLeft + pad
+        val artTop = cardTop + (upperBottom - cardTop - artSize) / 2f
+        val artRect = RectF(artLeft, artTop, artLeft + artSize, artTop + artSize)
+        drawArtwork(canvas, artRect, 22f)
+
+        // 5. Upper-right Metadata, Synced Lyrics, Waveform & Transport
+        val rightLeft = artRect.right + 36f
+        val rightRight = cardRight - pad
+        val rightWidth = (rightRight - rightLeft).coerceAtLeast(160f)
+
+        // Micro header
+        val headerY = artTop + 18f
+        val headerText =
+            if (!config.album.isNullOrBlank()) "Now playing · ${config.album}"
+            else "Now playing · NekoDeck"
+        metaPaint.color = Color.argb(145, 255, 255, 255)
+        metaPaint.textSize = 19f
+        val truncatedHeader = TextUtils.ellipsize(headerText, TextPaint(metaPaint), rightWidth - 62f, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(truncatedHeader, rightLeft, headerY, metaPaint)
+        drawHeartIcon(canvas, rightRight - 14f, headerY - 7f, 10f)
+
+        // Title & artist
+        val titleTop = headerY + 18f
+        val titleText = TextUtils.ellipsize(config.title, titlePaint, rightWidth, TextUtils.TruncateAt.END).toString()
+        val titleBaseline = titleTop + 40f
+        canvas.drawText(titleText, rightLeft, titleBaseline, titlePaint)
+
+        val artistText = TextUtils.ellipsize(config.artist, artistPaint, rightWidth, TextUtils.TruncateAt.END).toString()
+        val artistBaseline = titleBaseline + 32f
+        canvas.drawText(artistText, rightLeft, artistBaseline, artistPaint)
+
+        // Transport & waveform anchor at bottom of upper-right column
+        val controlsCenterY = artRect.bottom - 26f
+        val timeBaseline = controlsCenterY - 48f
+        val waveBottom = timeBaseline - 22f
+        val waveHeight = 46f
+        val waveTop = waveBottom - waveHeight
+
+        // Synced lyrics stage right between artist line and waveform
+        val lyricsTop = artistBaseline + 22f
+        val lyricsBottom = waveTop - 18f
+        if (lyricsBottom - lyricsTop > 38f) {
+            drawLyricsStage(canvas, rightLeft, lyricsTop, rightWidth, lyricsBottom - lyricsTop, elapsedMs)
+        }
+
+        // Waveform scrubber
+        drawWaveform(canvas, rightLeft, waveTop, rightWidth, waveHeight, progress, elapsedMs)
+
+        // Timestamps
+        timePaint.textAlign = Paint.Align.LEFT
+        canvas.drawText(formatClock(elapsedMs), rightLeft, timeBaseline, timePaint)
+        timePaint.textAlign = Paint.Align.RIGHT
+        val remaining = (dur - elapsedMs).coerceAtLeast(0L)
+        canvas.drawText("-${formatClock(remaining)}", rightRight, timeBaseline, timePaint)
+
+        // Transport glyph row (Shuffle · Prev · Solid White Play/Pause · Next · Repeat)
+        drawTransportRow(canvas, (rightLeft + rightRight) / 2f, controlsCenterY)
+
+        // 6. Hairline divider + lower Lens shelf
+        canvas.drawLine(cardLeft + pad, upperBottom, cardRight - pad, upperBottom, hairlinePaint)
+        drawLowerShelf(canvas, cardLeft + pad, upperBottom, cardRight - pad, cardBottom, progress)
+    }
+
+    private fun drawArtwork(canvas: Canvas, rect: RectF, radius: Float) {
+        val shader = artworkShader
+        val bmp = config.artwork
+        if (shader != null && bmp != null) {
+            val scale = maxOf(rect.width() / bmp.width.toFloat(), rect.height() / bmp.height.toFloat())
+            val dx = rect.left + (rect.width() - bmp.width * scale) / 2f
+            val dy = rect.top + (rect.height() - bmp.height * scale) / 2f
+            shaderMatrix.setScale(scale, scale)
+            shaderMatrix.postTranslate(dx, dy)
+            shader.setLocalMatrix(shaderMatrix)
+            artPaint.shader = shader
+            canvas.drawRoundRect(rect, radius, radius, artPaint)
+        } else {
+            artPaint.shader = LinearGradient(
+                rect.left,
+                rect.top,
+                rect.right,
+                rect.bottom,
+                config.glowColor,
+                Color.rgb(20, 16, 20),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawRoundRect(rect, radius, radius, artPaint)
+        }
+
+        // Subtle glass blind seams inspired by the Lens Player transition
+        val slats = 5
+        val slatPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(18, 0, 0, 0)
+            strokeWidth = 1.5f
+        }
+        for (i in 1 until slats) {
+            val sx = rect.left + rect.width() * (i / slats.toFloat())
+            canvas.drawLine(sx, rect.top + 8f, sx, rect.bottom - 8f, slatPaint)
+        }
+        canvas.drawRoundRect(rect, radius, radius, artBorderPaint)
+    }
+
+    private fun drawLyricsStage(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        width: Float,
+        height: Float,
+        elapsedMs: Long,
+    ) {
+        val lines = config.lines
+        if (lines.isEmpty()) return
+
+        val activeIdx = activeLineIndex(lines, elapsedMs)
+        val wInt = width.toInt().coerceAtLeast(100)
+
+        // Show up to 2 lines cleanly: active line emphasized, neighbor softly dimmed
+        val currentText = lines[activeIdx].text.trim()
+        if (currentText.isEmpty()) return
+
+        val activeLayout = StaticLayout.Builder
+            .obtain(currentText, 0, currentText.length, lyricActivePaint, wInt)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setMaxLines(2)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .setLineSpacing(2f, 1.05f)
+            .build()
+
+        val nextText = lines.getOrNull(activeIdx + 1)?.text?.trim()?.takeIf { it.isNotEmpty() }
+        val nextLayout = nextText?.let {
+            StaticLayout.Builder
+                .obtain(it, 0, it.length, lyricDimPaint, wInt)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setMaxLines(1)
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .build()
+        }
+
+        val totalH = activeLayout.height + (nextLayout?.let { it.height + 10f } ?: 0f)
+        val startY = top + ((height - totalH) / 2f).coerceAtLeast(0f)
+
+        canvas.save()
+        canvas.translate(left, startY)
+        activeLayout.draw(canvas)
+        if (nextLayout != null && startY + totalH <= top + height + 10f) {
+            canvas.translate(0f, activeLayout.height + 10f)
+            nextLayout.draw(canvas)
+        }
+        canvas.restore()
+    }
+
+    private fun activeLineIndex(lines: List<ShareVideoLine>, elapsedMs: Long): Int {
+        if (lines.isEmpty()) return 0
+        var lastStarted = -1
+        for (i in lines.indices) {
+            val s = lines[i].startMs
+            if (s != null && s <= elapsedMs + 120L) {
+                lastStarted = i
+            }
+        }
+        if (lastStarted >= 0) return lastStarted
+        // For unsynced lyrics, cycle smoothly through lines over the video duration
+        val segDur = (config.durationMs / lines.size.coerceAtLeast(1)).coerceAtLeast(1L)
+        return (elapsedMs / segDur).toInt().coerceIn(0, lines.lastIndex)
+    }
+
+    private fun drawWaveform(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        width: Float,
+        height: Float,
+        progress: Float,
+        elapsedMs: Long,
+    ) {
+        val gap = 4.5f
+        val barW = ((width - gap * (barCount - 1)) / barCount).coerceAtLeast(2f)
+        val centerY = top + height / 2f
+        val playedBars = (progress * barCount).coerceIn(0f, barCount.toFloat())
+
+        for (i in 0 until barCount) {
+            val x = left + i * (barW + gap)
+            val isPlayed = i <= playedBars
+            val distFromHead = abs(i - playedBars)
+            val bounce = if (distFromHead < 3.5f) {
+                1f + 0.16f * sin(elapsedMs * 0.012f + i * 0.9f) * (1f - distFromHead / 3.5f)
+            } else {
+                1f
+            }
+            val bh = (barHeights[i] * height * bounce).coerceIn(5f, height)
+            val yTop = centerY - bh / 2f
+            barPaint.color = if (isPlayed) Color.argb(242, 255, 255, 255) else Color.argb(72, 255, 255, 255)
+            rect.set(x, yTop, x + barW, yTop + bh)
+            canvas.drawRoundRect(rect, barW / 2f, barW / 2f, barPaint)
+        }
+    }
+
+    private fun drawTransportRow(canvas: Canvas, centerX: Float, centerY: Float) {
+        val playRadius = 29f
+        iconPaint.color = Color.WHITE
+        canvas.drawCircle(centerX, centerY, playRadius, iconPaint)
+
+        // Dark pause bars inside white play circle
+        iconPaint.color = Color.rgb(12, 10, 12)
+        val barW = 5.5f
+        val barH = 20f
+        rect.set(centerX - 8f, centerY - barH / 2f, centerX - 8f + barW, centerY + barH / 2f)
+        canvas.drawRoundRect(rect, 2f, 2f, iconPaint)
+        rect.set(centerX + 2.5f, centerY - barH / 2f, centerX + 2.5f + barW, centerY + barH / 2f)
+        canvas.drawRoundRect(rect, 2f, 2f, iconPaint)
+
+        // Previous / Next glyphs
+        iconPaint.color = Color.WHITE
+        drawSkipGlyph(canvas, centerX - 72f, centerY, forward = false)
+        drawSkipGlyph(canvas, centerX + 72f, centerY, forward = true)
+
+        // Shuffle / Repeat subtle indicators
+        iconStrokePaint.color = Color.argb(115, 255, 255, 255)
+        iconStrokePaint.strokeWidth = 2.4f
+        canvas.drawLine(centerX - 134f, centerY - 5f, centerX - 118f, centerY + 5f, iconStrokePaint)
+        canvas.drawLine(centerX - 134f, centerY + 5f, centerX - 118f, centerY - 5f, iconStrokePaint)
+
+        rect.set(centerX + 116f, centerY - 7f, centerX + 136f, centerY + 7f)
+        canvas.drawRoundRect(rect, 4f, 4f, iconStrokePaint)
+    }
+
+    private fun drawSkipGlyph(canvas: Canvas, cx: Float, cy: Float, forward: Boolean) {
+        val dir = if (forward) 1f else -1f
+        val p = Path().apply {
+            moveTo(cx - 7f * dir, cy - 9f)
+            lineTo(cx + 6f * dir, cy)
+            lineTo(cx - 7f * dir, cy + 9f)
+            close()
+        }
+        canvas.drawPath(p, iconPaint)
+        canvas.drawRect(
+            cx + 6f * dir - 1.5f,
+            cy - 9f,
+            cx + 6f * dir + 1.5f,
+            cy + 9f,
+            iconPaint,
+        )
+    }
+
+    private fun drawHeartIcon(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        iconStrokePaint.color = Color.argb(180, 255, 255, 255)
+        iconStrokePaint.strokeWidth = 2f
+        val p = Path().apply {
+            moveTo(cx, cy + r * 0.9f)
+            cubicTo(cx - r * 1.4f, cy, cx - r * 1.2f, cy - r * 1.1f, cx, cy - r * 0.25f)
+            cubicTo(cx + r * 1.2f, cy - r * 1.1f, cx + r * 1.4f, cy, cx, cy + r * 0.9f)
+        }
+        canvas.drawPath(p, iconStrokePaint)
+    }
+
+    private fun drawLowerShelf(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        progress: Float,
+    ) {
+        val headerY = top + 30f
+        shelfLabelPaint.textAlign = Paint.Align.LEFT
+        shelfLabelPaint.color = Color.argb(132, 255, 255, 255)
+        canvas.drawText("NekoDeck", left, headerY, shelfLabelPaint)
+        shelfLabelPaint.textAlign = Paint.Align.RIGHT
+        canvas.drawText("${config.lines.size} lines · ${formatClock(config.durationMs)}", right, headerY, shelfLabelPaint)
+
+        // Recessed glass pill tray mirroring Lens Player's bottom shelf
+        val trayTop = headerY + 18f
+        val trayBottom = (bottom - 26f).coerceAtLeast(trayTop + 44f)
+        val trayRect = RectF(left, trayTop, right, trayBottom)
+        val trayRadius = (trayBottom - trayTop) / 2f
+
+        val trayFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(96, 0, 0, 0)
+        }
+        canvas.drawRoundRect(trayRect, trayRadius, trayRadius, trayFill)
+        val trayBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f
+            color = Color.argb(46, 255, 255, 255)
+        }
+        canvas.drawRoundRect(trayRect, trayRadius, trayRadius, trayBorder)
+
+        // Animated translucent Liquid Glass lens riding across the tray
+        val lensW = (trayRect.width() * 0.19f).coerceIn(88f, 170f)
+        val maxTravel = (trayRect.width() - lensW - 12f).coerceAtLeast(0f)
+        val lensLeft = trayRect.left + 6f + maxTravel * progress
+        val lensRect = RectF(lensLeft, trayRect.top + 4f, lensLeft + lensW, trayRect.bottom - 4f)
+        val lensFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                lensRect.left,
+                lensRect.top,
+                lensRect.left,
+                lensRect.bottom,
+                Color.argb(58, 255, 255, 255),
+                Color.argb(18, 255, 255, 255),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRoundRect(lensRect, trayRadius - 4f, trayRadius - 4f, lensFill)
+
+        val lensRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f
+            shader = LinearGradient(
+                lensRect.left,
+                lensRect.top,
+                lensRect.right,
+                lensRect.bottom,
+                intArrayOf(Color.argb(175, 255, 255, 255), Color.argb(42, 255, 255, 255), Color.argb(120, 255, 255, 255)),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRoundRect(lensRect, trayRadius - 4f, trayRadius - 4f, lensRim)
+
+        // Subtle lyrics dots inside tray showing verse progression
+        val dotCount = config.lines.size.coerceIn(3, 12)
+        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (i in 0 until dotCount) {
+            val frac = (i + 0.5f) / dotCount.toFloat()
+            val dx = trayRect.left + 20f + frac * (trayRect.width() - 40f)
+            val dy = trayRect.centerY()
+            val inLens = dx in lensRect.left..lensRect.right
+            dotPaint.color = if (inLens) Color.WHITE else Color.argb(66, 255, 255, 255)
+            canvas.drawCircle(dx, dy, if (inLens) 5.5f else 3.5f, dotPaint)
+        }
+    }
+
+    companion object {
+        private fun generateWaveform(seed: Int, count: Int): FloatArray {
+            val rng = Random(seed)
+            return FloatArray(count) { idx ->
+                val edgeFade = 1f - (abs(idx - (count - 1) / 2f) / (count / 2f)) * 0.28f
+                val base = 0.22f + rng.nextFloat() * 0.72f
+                (base * edgeFade).coerceIn(0.16f, 0.96f)
+            }
+        }
+
+        private fun formatClock(ms: Long): String {
+            val sec = (ms / 1000L).coerceAtLeast(0L)
+            return "%d:%02d".format(sec / 60L, sec % 60L)
+        }
+    }
+}
