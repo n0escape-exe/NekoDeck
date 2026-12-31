@@ -416,6 +416,24 @@ class LensLyricsVideoRenderer(
         val cx = artRect.right - radius * 0.56f
         val cy = artRect.centerY()
 
+        // Breathing ambient backlight halo ring right behind the spinning vinyl
+        val haloPulse = 1f + 0.08f * sin(elapsedMs * 0.0042f)
+        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                cx,
+                cy,
+                radius * 1.42f * haloPulse,
+                intArrayOf(
+                    ColorUtils.setAlphaComponent(config.accentColor, 88),
+                    ColorUtils.setAlphaComponent(config.glowColor, 34),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0.45f, 0.72f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawCircle(cx, cy, radius * 1.42f * haloPulse, haloPaint)
+
         canvas.save()
         canvas.rotate((elapsedMs * 0.048f) % 360f, cx, cy)
 
@@ -661,6 +679,25 @@ class LensLyricsVideoRenderer(
         val capsule = RectF(left - capPadX, top - capPadY, left + width + capPadX, top + height + capPadY)
         val capRadius = capsule.height() / 2f
 
+        // Subtle accent-colored light bounce reflected directly under the waveform playhead
+        val bounceX = left + width * progress
+        val bouncePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                bounceX,
+                capsule.bottom + 8f,
+                width * 0.24f,
+                intArrayOf(ColorUtils.setAlphaComponent(config.accentColor, 58), Color.TRANSPARENT),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRoundRect(
+            RectF(capsule.left, capsule.top + 6f, capsule.right, capsule.bottom + 20f),
+            capRadius,
+            capRadius,
+            bouncePaint,
+        )
+
         val capFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 capsule.left,
@@ -902,14 +939,23 @@ class LensLyricsVideoRenderer(
         }
         canvas.drawRoundRect(lensRect, trayRadius - 4f, trayRadius - 4f, lensRim)
 
-        // Subtle lyrics dots inside tray showing verse progression
+        // Subtle lyrics dots inside tray with pulsing focus ring inside the moving lens
         val dotCount = config.lines.size.coerceIn(3, 12)
         val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f
+            color = ColorUtils.setAlphaComponent(config.accentColor, 175)
+        }
+        val ringPulse = 1f + 0.18f * sin(elapsedMs * 0.006f)
         for (i in 0 until dotCount) {
             val frac = (i + 0.5f) / dotCount.toFloat()
             val dx = trayRect.left + 20f + frac * (trayRect.width() - 40f)
             val dy = trayRect.centerY()
             val inLens = dx in lensRect.left..lensRect.right
+            if (inLens) {
+                canvas.drawCircle(dx, dy, 10.5f * ringPulse, ringPaint)
+            }
             dotPaint.color = if (inLens) Color.WHITE else Color.argb(66, 255, 255, 255)
             canvas.drawCircle(dx, dy, if (inLens) 5.5f else 3.5f, dotPaint)
         }
