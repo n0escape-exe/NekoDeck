@@ -63,6 +63,7 @@ class LensLyricsVideoRenderer(
 
     private val barCount = 48
     private val barHeights: FloatArray = generateWaveform(config.songId.hashCode(), barCount)
+    private val bokehSeeds: FloatArray = generateBokeh(config.songId.hashCode(), 18)
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val cardFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -83,14 +84,6 @@ class LensLyricsVideoRenderer(
         style = Paint.Style.STROKE
         strokeWidth = 1.5f
         color = Color.argb(56, 255, 255, 255)
-    }
-    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-    }
-    private val iconStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
     }
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -194,6 +187,22 @@ class LensLyricsVideoRenderer(
             Shader.TileMode.CLAMP,
         )
         canvas.drawRect(0f, 0f, w, h, bgPaint)
+
+        // Subtle floating bokeh light motes drifting gently upward in the aurora
+        val motePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val moteT = elapsedMs * 0.00008f
+        for (i in 0 until 18) {
+            val baseX = bokehSeeds[i * 3]
+            val baseY = bokehSeeds[i * 3 + 1]
+            val size = bokehSeeds[i * 3 + 2]
+            val mx = w * ((baseX + 0.03f * sin(elapsedMs * 0.0004f + i)) % 1f)
+            val my = h * (((baseY - moteT * (0.4f + (i % 4) * 0.18f)) % 1f + 1f) % 1f)
+            val a = (18 + (i % 5) * 7) * (0.65f + 0.35f * sin(elapsedMs * 0.0018f + i * 1.4f))
+            motePaint.color =
+                if (i % 2 == 0) ColorUtils.setAlphaComponent(config.accentColor, a.toInt().coerceIn(8, 56))
+                else Color.argb(a.toInt().coerceIn(8, 44), 255, 255, 255)
+            canvas.drawCircle(mx, my, size, motePaint)
+        }
 
         // Subtle atmospheric backdrop blur wash for vertical 9:16 stories & 16:9 widescreen (no cheesy top text!)
         if (config.format == ShareVideoFormat.STORY || config.format == ShareVideoFormat.WIDE) {
@@ -336,22 +345,20 @@ class LensLyricsVideoRenderer(
         val rightRight = cardRight - pad
         val rightWidth = (rightRight - rightLeft).coerceAtLeast(180f)
 
-        // Micro header wrapped in a crisp translucent iOS Liquid Glass pill
+        // Clean frosted album pill (no fake "Now playing" player chrome or dead heart icon!)
         val headerY = artTop + (if (isWide) 28f else 20f)
-        val headerText =
-            if (!config.album.isNullOrBlank()) "Now playing · ${config.album}"
-            else "Now playing"
-        metaPaint.color = Color.argb(188, 255, 255, 255)
-        metaPaint.textSize = if (isWide) 20f else 17.5f
-        metaPaint.letterSpacing = 0.03f
-        val truncatedHeader = TextUtils.ellipsize(headerText, TextPaint(metaPaint), rightWidth - 96f, TextUtils.TruncateAt.END).toString()
+        val headerText = config.album?.takeIf { it.isNotBlank() } ?: "Single"
+        metaPaint.color = Color.argb(196, 255, 255, 255)
+        metaPaint.textSize = if (isWide) 19f else 17f
+        metaPaint.letterSpacing = 0.04f
+        val truncatedHeader = TextUtils.ellipsize(headerText, TextPaint(metaPaint), rightWidth - 52f, TextUtils.TruncateAt.END).toString()
         val headerW = metaPaint.measureText(truncatedHeader)
-        val pillRect = RectF(rightLeft, headerY - (if (isWide) 24f else 21f), rightLeft + headerW + 38f, headerY + (if (isWide) 10f else 9f))
-        val pillFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(28, 255, 255, 255) }
+        val pillRect = RectF(rightLeft, headerY - (if (isWide) 23f else 20f), rightLeft + headerW + 38f, headerY + (if (isWide) 10f else 9f))
+        val pillFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(30, 255, 255, 255) }
         val pillRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 1f
-            color = Color.argb(56, 255, 255, 255)
+            color = Color.argb(60, 255, 255, 255)
         }
         canvas.drawRoundRect(pillRect, pillRect.height() / 2f, pillRect.height() / 2f, pillFill)
         canvas.drawRoundRect(pillRect, pillRect.height() / 2f, pillRect.height() / 2f, pillRim)
@@ -359,7 +366,6 @@ class LensLyricsVideoRenderer(
         canvas.drawCircle(pillRect.left + 15f, pillRect.centerY(), 4f, dotPaint)
         canvas.drawText(truncatedHeader, pillRect.left + 26f, headerY, metaPaint)
         metaPaint.letterSpacing = 0f
-        drawHeartIcon(canvas, rightRight - 14f, pillRect.centerY(), if (isWide) 12f else 10f)
 
         // Title & artist with crisp vertical rhythm
         titlePaint.textSize = if (isWide) 58f else 46f
@@ -805,17 +811,6 @@ class LensLyricsVideoRenderer(
         canvas.drawLine(playheadX, capsule.top + 5f, playheadX, capsule.bottom - 5f, headPaint)
     }
 
-    private fun drawHeartIcon(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        iconStrokePaint.color = Color.argb(180, 255, 255, 255)
-        iconStrokePaint.strokeWidth = 2f
-        val p = Path().apply {
-            moveTo(cx, cy + r * 0.9f)
-            cubicTo(cx - r * 1.4f, cy, cx - r * 1.2f, cy - r * 1.1f, cx, cy - r * 0.25f)
-            cubicTo(cx + r * 1.2f, cy - r * 1.1f, cx + r * 1.4f, cy, cx, cy + r * 0.9f)
-        }
-        canvas.drawPath(p, iconStrokePaint)
-    }
-
     private fun drawLowerShelf(
         canvas: Canvas,
         left: Float,
@@ -921,6 +916,17 @@ class LensLyricsVideoRenderer(
     }
 
     companion object {
+        private fun generateBokeh(seed: Int, count: Int): FloatArray {
+            val rng = Random(seed xor 0x5F3759DF)
+            return FloatArray(count * 3) { idx ->
+                when (idx % 3) {
+                    0 -> rng.nextFloat() // x fraction
+                    1 -> rng.nextFloat() // y fraction
+                    else -> 2.4f + rng.nextFloat() * 5.2f // radius px
+                }
+            }
+        }
+
         private fun generateWaveform(seed: Int, count: Int): FloatArray {
             val rng = Random(seed)
             return FloatArray(count) { idx ->
