@@ -123,6 +123,23 @@ class LensLyricsVideoRenderer(
         textSize = 19f
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
     }
+    private val wordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    }
+    private val wordGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        color = ColorUtils.setAlphaComponent(config.accentColor, 95)
+    }
+    private val motePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(120, 0, 0, 0)
+    }
+    private val tempPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tempStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val metaTextPaint = TextPaint(metaPaint)
+    private val whitespaceRegex = Regex("\\s+")
 
     private val rect = RectF()
     private val clipPath = Path()
@@ -189,7 +206,6 @@ class LensLyricsVideoRenderer(
         canvas.drawRect(0f, 0f, w, h, bgPaint)
 
         // Subtle floating bokeh light motes drifting gently upward in the aurora
-        val motePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         val moteT = elapsedMs * 0.00008f
         for (i in 0 until 18) {
             val baseX = bokehSeeds[i * 3]
@@ -221,9 +237,6 @@ class LensLyricsVideoRenderer(
 
         // 3. Soft ambient outer shadow + smoked translucent Liquid Glass container
         val cardRect = RectF(cardLeft, cardTop, cardRight, cardBottom)
-        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(120, 0, 0, 0)
-        }
         rect.set(cardLeft + 10f, cardTop + 26f, cardRight - 10f, cardBottom + 24f)
         canvas.drawRoundRect(rect, cardRadius + 4f, cardRadius + 4f, shadowPaint)
 
@@ -570,7 +583,7 @@ class LensLyricsVideoRenderer(
         val currentText = activeLine.text.trim()
         if (currentText.isEmpty()) return
 
-        val words = currentText.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val words = currentText.split(whitespaceRegex).filter { it.isNotBlank() }
         if (words.isEmpty()) return
 
         // Word-by-word timing across the active line window
@@ -580,15 +593,8 @@ class LensLyricsVideoRenderer(
         val lineProgress = ((elapsedMs - lineStart).toFloat() / lineDur.toFloat()).coerceIn(0f, 1f)
 
         val lyricSize = if (config.format == ShareVideoFormat.WIDE) 48f else 39f
-        val wordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = lyricSize
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = lyricSize
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            color = ColorUtils.setAlphaComponent(config.accentColor, 95)
-        }
+        wordPaint.textSize = lyricSize
+        wordGlowPaint.textSize = lyricSize
 
         // Compute wrapped rows for this SINGLE active line only
         val spaceW = wordPaint.measureText(" ")
@@ -634,8 +640,8 @@ class LensLyricsVideoRenderer(
             val x = left + pw.x
 
             if (isSinging) {
-                glowPaint.alpha = (84 * sin(wordProg * Math.PI).toFloat() * lineAlphaScale).toInt().coerceIn(0, 118)
-                canvas.drawText(pw.text, x, y + 1.5f, glowPaint)
+                wordGlowPaint.alpha = (84 * sin(wordProg * Math.PI).toFloat() * lineAlphaScale).toInt().coerceIn(0, 118)
+                canvas.drawText(pw.text, x, y + 1.5f, wordGlowPaint)
             }
 
             val baseAlpha =

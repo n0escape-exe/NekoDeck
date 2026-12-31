@@ -106,8 +106,8 @@ object LyricsShareVideoExporter {
     private const val SHARE_DIR = "shared_lyrics_video"
     private const val OUTPUT_NAME = "nekodeck_lyrics_video.mp4"
     private const val BASE_PNG_NAME = "lens_base_frame.png"
-    private const val FRAME_RATE = 30
-    private const val BITRATE_BPS = 6_000_000
+    private const val FRAME_RATE = 24
+    private const val BITRATE_BPS = 4_500_000
 
     private val okHttpClient by lazy {
         OkHttpClient.Builder()
@@ -396,10 +396,11 @@ private class SyncedLensOverlay(
     private var lastFrameMs: Long = Long.MIN_VALUE
 
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
-        val frameMs = (presentationTimeUs / 1000L).coerceAtLeast(0L)
-        if (frameMs != lastFrameMs) {
-            renderer.render(canvas, frameMs)
-            lastFrameMs = frameMs
+        // Quantize to ~24fps bucket so Media3 never redundantly redraws identical frames.
+        val frameBucketMs = ((presentationTimeUs / 1000L).coerceAtLeast(0L) / 40L) * 40L
+        if (frameBucketMs != lastFrameMs) {
+            renderer.render(canvas, frameBucketMs)
+            lastFrameMs = frameBucketMs
         }
         return bitmap
     }
