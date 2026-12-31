@@ -359,19 +359,18 @@ class LensLyricsVideoRenderer(
         val artistBaseline = titleBaseline + (if (isWide) 42f else 36f)
         canvas.drawText(artistText, rightLeft, artistBaseline, artistPaint)
 
-        // Transport & refractive waveform anchored comfortably at bottom of upper-right column
-        val controlsCenterY = artRect.bottom - (if (isWide) 30f else 22f)
-        val timeBaseline = controlsCenterY - (if (isWide) 58f else 52f)
-        val waveBottom = timeBaseline - (if (isWide) 30f else 26f)
-        val waveHeight = if (isWide) 56f else 46f
+        // Refractive waveform scrubber anchored cleanly at bottom of right column (no dead transport buttons!)
+        val timeBaseline = artRect.bottom - 2f
+        val waveBottom = timeBaseline - (if (isWide) 32f else 28f)
+        val waveHeight = if (isWide) 62f else 52f
         val waveTop = waveBottom - waveHeight
 
-        // Single-line word-by-word lyrics stage clipped strictly above waveform capsule
-        val lyricsTop = artistBaseline + (if (isWide) 30f else if (isStory) 32f else 22f)
-        val lyricsBottom = waveTop - (if (isWide) 28f else 22f)
+        // Spacious single-line word-by-word lyrics stage using all the reclaimed room
+        val lyricsTop = artistBaseline + (if (isWide) 28f else if (isStory) 30f else 20f)
+        val lyricsBottom = waveTop - (if (isWide) 28f else 24f)
         if (lyricsBottom - lyricsTop > 32f) {
             canvas.save()
-            canvas.clipRect(rightLeft - 4f, lyricsTop - 6f, rightRight + 4f, lyricsBottom + 4f)
+            canvas.clipRect(rightLeft - 4f, lyricsTop - 8f, rightRight + 4f, lyricsBottom + 8f)
             drawLyricsStage(canvas, rightLeft, lyricsTop, rightWidth, lyricsBottom - lyricsTop, elapsedMs)
             canvas.restore()
         }
@@ -386,9 +385,6 @@ class LensLyricsVideoRenderer(
         timePaint.textAlign = Paint.Align.RIGHT
         val remaining = (dur - elapsedMs).coerceAtLeast(0L)
         canvas.drawText("-${formatClock(remaining)}", rightRight, timeBaseline, timePaint)
-
-        // Transport glyph row (Shuffle · Prev · Solid White Play/Pause · Next · Repeat)
-        drawTransportRow(canvas, (rightLeft + rightRight) / 2f, controlsCenterY)
 
         // 6. Hairline divider + lower Lens shelf
         canvas.drawLine(cardLeft + pad, upperBottom, cardRight - pad, upperBottom, hairlinePaint)
@@ -545,7 +541,7 @@ class LensLyricsVideoRenderer(
         val lineDur = (lineEnd - lineStart).coerceAtLeast(500L)
         val lineProgress = ((elapsedMs - lineStart).toFloat() / lineDur.toFloat()).coerceIn(0f, 1f)
 
-        val lyricSize = if (config.format == ShareVideoFormat.WIDE) 44f else 34f
+        val lyricSize = if (config.format == ShareVideoFormat.WIDE) 48f else 39f
         val wordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = lyricSize
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -558,7 +554,7 @@ class LensLyricsVideoRenderer(
 
         // Compute wrapped rows for this SINGLE active line only
         val spaceW = wordPaint.measureText(" ")
-        val rowHeight = if (config.format == ShareVideoFormat.WIDE) 58f else 46f
+        val rowHeight = if (config.format == ShareVideoFormat.WIDE) 62f else 52f
         data class PlacedWord(val text: String, val x: Float, val row: Int, val w: Float, val idx: Int)
         val placed = mutableListOf<PlacedWord>()
         var cx = 0f
