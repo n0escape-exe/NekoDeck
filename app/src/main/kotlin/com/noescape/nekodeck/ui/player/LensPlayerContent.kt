@@ -89,6 +89,7 @@ fun LensPlayerContent(
     onToggleLike: () -> Unit,
     onQueueClick: () -> Unit,
     onLyricsClick: () -> Unit,
+    onMenuClick: () -> Unit = {},
     onSliderValueChange: (Long) -> Unit,
     onSliderValueChangeFinished: () -> Unit,
     modifier: Modifier = Modifier,
@@ -134,6 +135,13 @@ fun LensPlayerContent(
         animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
         label = "vinylAngle",
     )
+    val pulsePhase by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = (Math.PI * 2.0).toFloat(),
+        animationSpec = infiniteRepeatable(tween(1900, easing = LinearEasing), RepeatMode.Restart),
+        label = "lensPulsePhase",
+    )
+    val beatPulse = if (isPlaying) 0.5f + 0.5f * sin(pulsePhase) else 0f
 
     Box(
         modifier =
@@ -141,16 +149,16 @@ fun LensPlayerContent(
                 .fillMaxSize()
                 .background(Color(0xFF060406)),
     ) {
-        // Animated orbital aurora glow echoing the cover accent
+        // Animated breathing orbital aurora glow echoing the cover accent
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(accentColor.copy(alpha = 0.28f), Color.Transparent),
-                            center = Offset(240f, 360f),
-                            radius = 950f,
+                            colors = listOf(accentColor.copy(alpha = 0.24f + 0.14f * beatPulse), Color.Transparent),
+                            center = Offset(240f + 46f * sin(pulsePhase * 0.5f), 360f + 28f * kotlin.math.cos(pulsePhase * 0.4f)),
+                            radius = 920f + 120f * beatPulse,
                         ),
                     ),
         )
@@ -190,21 +198,41 @@ fun LensPlayerContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Box(
-                    modifier =
-                        Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .clickable(onClick = onToggleLike),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(if (liked) R.drawable.favorite else R.drawable.favorite_border),
-                        contentDescription = "Like",
-                        tint = if (liked) accentColor else Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(19.dp),
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                                .clickable(onClick = onToggleLike),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(if (liked) R.drawable.favorite else R.drawable.favorite_border),
+                            contentDescription = "Like",
+                            tint = if (liked) accentColor else Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                                .clickable(onClick = onMenuClick),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.more_vert),
+                            contentDescription = "More",
+                            tint = Color.White.copy(alpha = 0.88f),
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
                 }
             }
 
@@ -213,6 +241,19 @@ fun LensPlayerContent(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                // Breathing accent backlight halo behind the spinning peeking vinyl disc
+                Box(
+                    modifier =
+                        Modifier
+                            .offset(x = 62.dp)
+                            .size((246 + (20 * beatPulse)).dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(accentColor.copy(alpha = 0.34f * beatPulse), Color.Transparent),
+                                ),
+                            ),
+                )
                 Box(
                     modifier =
                         Modifier
@@ -354,7 +395,10 @@ fun LensPlayerContent(
                         val cx = padX + i * (barW + gap) + barW / 2f
                         val dist = abs(cx - playheadX)
                         val lensFactor = (1f - (dist / lensHalf)).coerceIn(0f, 1f)
-                        val bh = size.height * 0.62f * waveform[i] * (1f + 0.25f * lensFactor)
+                        val liveBounce =
+                            if (isPlaying) 1f + 0.16f * abs(sin(pulsePhase * 1.4f + i * 0.55f)) * (0.45f + 0.55f * lensFactor)
+                            else 1f
+                        val bh = (size.height * 0.62f * waveform[i] * liveBounce * (1f + 0.25f * lensFactor)).coerceAtMost(size.height - 6.dp.toPx())
                         val played = cx <= playheadX
                         val wDraw = barW * (1f + 0.30f * lensFactor)
                         drawRoundRect(
