@@ -90,12 +90,61 @@ fun LyricsShareVideoDialog(
     var format by remember { mutableStateOf(ShareVideoFormat.SQUARE) }
     var cardStyle by remember { mutableStateOf(VideoCardStyle.LENS_GLASS) }
     var includeAudio by remember { mutableStateOf(true) }
+    var resolvedCanvasUrl by remember { mutableStateOf(lockedCanvasUrl) }
     var useMotionBackdrop by remember { mutableStateOf(!lockedCanvasUrl.isNullOrBlank()) }
     var artworkBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var extractedPeaks by remember { mutableStateOf<FloatArray?>(null) }
     var previewAudioPlaying by remember { mutableStateOf(false) }
     var accentColor by remember { mutableIntStateOf(android.graphics.Color.rgb(255, 132, 92)) }
     var glowColor by remember { mutableIntStateOf(android.graphics.Color.rgb(185, 48, 24)) }
+
+    // Auto-resolve Motion Art / Canvas video for the locked song if not already passed in
+    LaunchedEffect(lockedSongId, lockedTitle, lockedArtists) {
+        if (!resolvedCanvasUrl.isNullOrBlank() || lockedTitle.isBlank()) return@LaunchedEffect
+        val primaryArtist = lockedArtists.substringBefore(',').trim()
+        val found =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val cached =
+                        com.noescape.nekodeck.ui.player.CanvasArtworkPlaybackCache
+                            .get(lockedSongId, preferCachedOnly = true)
+                    val cachedUrl = cached?.preferredVerticalAnimationUrl ?: cached?.preferredAnimationUrl
+                    if (!cachedUrl.isNullOrBlank()) return@runCatching cachedUrl
+
+                    val apple =
+                        com.noescape.nekodeck.canvas.NekoDeckCanvas.getBySongArtist(
+                            song = lockedTitle,
+                            artist = primaryArtist,
+                            storefront = "us",
+                            source = com.noescape.nekodeck.canvas.CanvasSource.APPLE_MUSIC,
+                        )
+                    val appleUrl = apple?.preferredVerticalAnimationUrl ?: apple?.preferredAnimationUrl
+                    if (!appleUrl.isNullOrBlank()) return@runCatching appleUrl
+
+                    val better =
+                        com.noescape.nekodeck.canvas.NekoDeckCanvas.getBySongArtist(
+                            song = lockedTitle,
+                            artist = primaryArtist,
+                            storefront = "us",
+                            source = com.noescape.nekodeck.canvas.CanvasSource.BETTER_LYRICS,
+                        )
+                    val betterUrl = better?.preferredVerticalAnimationUrl ?: better?.preferredAnimationUrl
+                    if (!betterUrl.isNullOrBlank()) return@runCatching betterUrl
+
+                    val tidal =
+                        com.noescape.nekodeck.canvas.TidalCanvasProvider.getBySongArtist(
+                            song = lockedTitle,
+                            artist = primaryArtist,
+                            storefront = "us",
+                        )
+                    tidal?.preferredVerticalAnimationUrl ?: tidal?.preferredAnimationUrl
+                }.getOrNull()
+            }
+        if (!found.isNullOrBlank()) {
+            resolvedCanvasUrl = found
+            useMotionBackdrop = true
+        }
+    }
 
     var isExporting by remember { mutableStateOf(false) }
     var exportJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -235,7 +284,7 @@ fun LyricsShareVideoDialog(
                         clipStartMs = clipWindow.startMs,
                         clipEndMs = clipWindow.endMs,
                         includeAudio = includeAudio,
-                        canvasVideoUrl = lockedCanvasUrl?.takeIf { useMotionBackdrop },
+                        canvasVideoUrl = resolvedCanvasUrl?.takeIf { useMotionBackdrop },
                         onStatus = { statusText = it },
                         onProgress = { exportProgress = it },
                     )
@@ -444,7 +493,7 @@ fun LyricsShareVideoDialog(
                             )
                         }
                     }
-                    if (!lockedCanvasUrl.isNullOrBlank()) {
+                    if (!resolvedCanvasUrl.isNullOrBlank()) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = if (useMotionBackdrop) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f),
