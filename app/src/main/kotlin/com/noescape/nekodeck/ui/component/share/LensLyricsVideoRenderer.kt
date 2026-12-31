@@ -418,52 +418,77 @@ class LensLyricsVideoRenderer(
         val currentText = activeLine.text.trim()
         if (currentText.isEmpty()) return
 
-        // Real-time karaoke sweep progress across the active line's window
+        val words = currentText.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.isEmpty()) return
+
+        // Word-by-word timing across the active line window
         val lineStart = activeLine.startMs ?: (activeIdx * (config.durationMs / lines.size.coerceAtLeast(1)))
-        val lineEnd = activeLine.endMs ?: (lineStart + (config.durationMs / lines.size.coerceAtLeast(1)).coerceAtLeast(1200L))
-        val lineProgress = ((elapsedMs - lineStart).toFloat() / (lineEnd - lineStart).coerceAtLeast(400L)).coerceIn(0f, 1f)
-        val sweepX = width * lineProgress
-        lyricActivePaint.shader = LinearGradient(
-            sweepX - 28f,
-            0f,
-            sweepX + 42f,
-            0f,
-            intArrayOf(Color.WHITE, Color.argb(245, 255, 255, 255), Color.argb(128, 255, 255, 255)),
-            floatArrayOf(0f, 0.35f, 1f),
-            Shader.TileMode.CLAMP,
-        )
+        val lineEnd = activeLine.endMs ?: (lineStart + (config.durationMs / lines.size.coerceAtLeast(1)).coerceAtLeast(1400L))
+        val lineDur = (lineEnd - lineStart).coerceAtLeast(500L)
+        val lineProgress = ((elapsedMs - lineStart).toFloat() / lineDur.toFloat()).coerceIn(0f, 1f)
 
-        val activeLayout = StaticLayout.Builder
-            .obtain(currentText, 0, currentText.length, lyricActivePaint, wInt)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setMaxLines(2)
-            .setEllipsize(TextUtils.TruncateAt.END)
-            .setLineSpacing(2f, 1.05f)
-            .build()
-
-        val nextText = lines.getOrNull(activeIdx + 1)?.text?.trim()?.takeIf { it.isNotEmpty() }
-        val nextLayout = nextText?.let {
-            StaticLayout.Builder
-                .obtain(it, 0, it.length, lyricDimPaint, wInt)
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setMaxLines(1)
-                .setEllipsize(TextUtils.TruncateAt.END)
-                .build()
+        val wordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 34f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 34f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            color = ColorUtils.setAlphaComponent(config.accentColor, 95)
         }
 
-        val totalH = activeLayout.height + (nextLayout?.let { it.height + 10f } ?: 0f)
-        val entranceLift = ((1f - (lineProgress * 6f).coerceIn(0f, 1f)) * 12f)
-        val startY = top + ((height - totalH) / 2f).coerceAtLeast(0f) + entranceLift
-
-        canvas.save()
-        canvas.translate(left, startY)
-        activeLayout.draw(canvas)
-        lyricActivePaint.shader = null
-        if (nextLayout != null && startY + totalH <= top + height + 14f) {
-            canvas.translate(0f, activeLayout.height + 10f)
-            nextLayout.draw(canvas)
+        // Compute wrapped rows for this SINGLE active line only
+        val spaceW = wordPaint.measureText(" ")
+        val rowHeight = 46f
+        data class PlacedWord(val text: String, val x: Float, val row: Int, val w: Float, val idx: Int)
+        val placed = mutableListOf<PlacedWord>()
+        var cx = 0f
+        var row = 0
+        words.forEachIndexed { idx, wText ->
+            val ww = wordPaint.measureText(wText)
+            if (cx > 0f && cx + ww > width) {
+                row += 1
+                cx = 0f
+            }
+            if (row <= 1) {
+                placed += PlacedWord(wText, cx, row, ww, idx)
+            }
+            cx += ww + spaceW
         }
-        canvas.restore()
+
+        val totalChars = words.sumOf { it.length.coerceAtLeast(1) }.coerceAtLeast(1)
+        var charCursor = 0
+        val rowCount = (placed.maxOfOrNull { it.row } ?: 0) + 1
+        val totalH = rowCount * rowHeight
+        val entranceLift = ((1f - (lineProgress * 5.5f).coerceIn(0f, 1f)) * 11f)
+        val baseTop = top + ((height - totalH) / 2f).coerceAtLeast(0f) + entranceLift + 28f
+
+        for (pw in placed) {
+            val wLen = words[pw.idx].length.coerceAtLeast(1)
+            val startFrac = charCursor.toFloat() / totalChars.toFloat()
+            val endFrac = (charCursor + wLen).toFloat() / totalChars.toFloat()
+            charCursor += wLen
+
+            val wordProg = ((lineProgress - startFrac) / (endFrac - startFrac).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+            val isSinging = lineProgress >= startFrac && lineProgress <= endFrac
+            val isSung = lineProgress > endFrac
+
+            val y = baseTop + pw.row * rowHeight - (if (isSinging) 3.5f * sin(wordProg * Math.PI).toFloat() else 0f)
+            val x = left + pw.x
+
+            if (isSinging) {
+                glowPaint.alpha = (78 * sin(wordProg * Math.PI).toFloat()).toInt().coerceIn(0, 110)
+                canvas.drawText(pw.text, x, y + 1.5f, glowPaint)
+            }
+
+            wordPaint.color =
+                when {
+                    isSung -> Color.WHITE
+                    isSinging -> Color.argb((125 + 130 * wordProg).toInt().coerceIn(0, 255), 255, 255, 255)
+                    else -> Color.argb(72, 255, 255, 255)
+                }
+            canvas.drawText(pw.text, x, y, wordPaint)
+        }
     }
 
     private fun activeLineIndex(lines: List<ShareVideoLine>, elapsedMs: Long): Int {

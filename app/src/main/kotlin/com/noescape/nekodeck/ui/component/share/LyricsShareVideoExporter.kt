@@ -59,8 +59,8 @@ fun buildVideoClipWindow(
     lines: List<ShareVideoLine>,
     fallbackDurationMs: Long = 12_000L,
 ): VideoClipWindow {
-    val maxDurationMs = 45_000L
-    val minDurationMs = 6_000L
+    val maxDurationMs = 600_000L // up to 10 minutes (full song)
+    val minDurationMs = 4_000L
 
     val timed = lines.filter { it.startMs != null }.sortedBy { it.startMs }
     if (timed.isEmpty()) {

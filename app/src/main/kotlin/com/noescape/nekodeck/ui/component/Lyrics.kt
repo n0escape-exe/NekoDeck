@@ -597,7 +597,7 @@ fun Lyrics(
         selectedIndices.clear()
     }
 
-    val maxSelectionLimit = 5
+    val maxSelectionLimit = Int.MAX_VALUE
 
     LaunchedEffect(showMaxSelectionToast) {
         if (showMaxSelectionToast) {
