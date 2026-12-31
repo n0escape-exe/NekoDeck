@@ -28,6 +28,7 @@ enum class ShareVideoFormat(
 ) {
     SQUARE("1:1 Square", 1080, 1080),
     STORY("9:16 Story", 1080, 1920),
+    WIDE("16:9 Wide", 1920, 1080),
 }
 
 data class ShareVideoLine(
@@ -146,24 +147,34 @@ class LensLyricsVideoRenderer(
         canvas.drawColor(Color.rgb(6, 4, 5))
 
         // 2. Ambient radial glow echoing album cover (upper-left hero glow + subtle right balance)
-        val cardW = w * 0.875f
-        val cardH = if (config.format == ShareVideoFormat.STORY) cardW * 0.96f else cardW * 0.675f
+        val cardW =
+            when (config.format) {
+                ShareVideoFormat.WIDE -> w * 0.84f
+                ShareVideoFormat.STORY -> w * 0.88f
+                ShareVideoFormat.SQUARE -> w * 0.88f
+            }
+        val cardH =
+            when (config.format) {
+                ShareVideoFormat.WIDE -> h * 0.74f
+                ShareVideoFormat.STORY -> cardW * 1.18f
+                ShareVideoFormat.SQUARE -> cardW * 0.68f
+            }
         val cardLeft = (w - cardW) / 2f
         val cardTop = (h - cardH) / 2f
         val cardRight = cardLeft + cardW
         val cardBottom = cardTop + cardH
-        val cardRadius = 36f
+        val cardRadius = if (config.format == ShareVideoFormat.WIDE) 40f else 36f
 
         val pulse = 0.92f + 0.08f * sin(elapsedMs * 0.0028f)
-        val primaryGlow = ColorUtils.setAlphaComponent(config.glowColor, (165 * pulse).toInt().coerceIn(0, 220))
-        val secondaryGlow = ColorUtils.setAlphaComponent(config.accentColor, 46)
+        val primaryGlow = ColorUtils.setAlphaComponent(config.glowColor, (175 * pulse).toInt().coerceIn(0, 225))
+        val secondaryGlow = ColorUtils.setAlphaComponent(config.accentColor, 54)
 
         bgPaint.shader = RadialGradient(
             cardLeft + cardW * 0.18f,
             cardTop + cardH * 0.10f,
-            w * 0.72f,
-            intArrayOf(primaryGlow, ColorUtils.setAlphaComponent(config.glowColor, 58), Color.TRANSPARENT),
-            floatArrayOf(0f, 0.42f, 1f),
+            maxOf(w, h) * 0.68f,
+            intArrayOf(primaryGlow, ColorUtils.setAlphaComponent(config.glowColor, 62), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.44f, 1f),
             Shader.TileMode.CLAMP,
         )
         canvas.drawRect(0f, 0f, w, h, bgPaint)
@@ -171,23 +182,26 @@ class LensLyricsVideoRenderer(
         bgPaint.shader = RadialGradient(
             cardRight - cardW * 0.12f,
             cardBottom - cardH * 0.08f,
-            w * 0.52f,
+            maxOf(w, h) * 0.50f,
             intArrayOf(secondaryGlow, Color.TRANSPARENT),
             floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP,
         )
         canvas.drawRect(0f, 0f, w, h, bgPaint)
 
-        // For 9:16 story, place a subtle header watermark above the card
-        if (config.format == ShareVideoFormat.STORY) {
-            val topLabel = "NEKODECK · LYRICS VIDEO"
-            metaPaint.textAlign = Paint.Align.CENTER
-            metaPaint.color = Color.argb(115, 255, 255, 255)
-            metaPaint.letterSpacing = 0.16f
-            metaPaint.textSize = 22f
-            canvas.drawText(topLabel, w / 2f, cardTop - 54f, metaPaint)
-            metaPaint.letterSpacing = 0f
-            metaPaint.textAlign = Paint.Align.LEFT
+        // Subtle atmospheric backdrop blur wash for vertical 9:16 stories & 16:9 widescreen (no cheesy top text!)
+        if (config.format == ShareVideoFormat.STORY || config.format == ShareVideoFormat.WIDE) {
+            val vignette = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    w / 2f,
+                    h / 2f,
+                    maxOf(w, h) * 0.78f,
+                    Color.TRANSPARENT,
+                    Color.argb(145, 0, 0, 0),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawRect(0f, 0f, w, h, vignette)
         }
 
         // 3. Soft ambient outer shadow + smoked translucent Liquid Glass container

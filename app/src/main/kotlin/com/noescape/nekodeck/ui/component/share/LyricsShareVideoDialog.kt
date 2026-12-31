@@ -241,7 +241,7 @@ fun LyricsShareVideoDialog(
                             color = Color.White,
                         )
                         Text(
-                            "${clipWindow.durationMs / 1000L}s · ${clipWindow.relativeLines.size} lines · Lens Glass",
+                            "${clipWindow.durationMs / 1000L}s · ${clipWindow.relativeLines.size} lines · ${format.label}",
                             fontSize = 12.sp,
                             color = Color.White.copy(alpha = 0.56f),
                             maxLines = 1,
@@ -280,8 +280,13 @@ fun LyricsShareVideoDialog(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(if (format == ShareVideoFormat.STORY) 9f / 16f else 1f)
-                                .height(320.dp),
+                                .aspectRatio(
+                                    when (format) {
+                                        ShareVideoFormat.STORY -> 9f / 16f
+                                        ShareVideoFormat.WIDE -> 16f / 9f
+                                        ShareVideoFormat.SQUARE -> 1f
+                                    },
+                                ),
                     )
                 }
 
