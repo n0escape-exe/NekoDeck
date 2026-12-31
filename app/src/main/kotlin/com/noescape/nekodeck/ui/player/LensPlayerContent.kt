@@ -216,7 +216,7 @@ fun LensPlayerContent(
                 Box(
                     modifier =
                         Modifier
-                            .offset(x = 52.dp)
+                            .offset(x = 62.dp)
                             .size(236.dp)
                             .graphicsLayer { rotationZ = if (isPlaying) spin else 0f }
                             .clip(CircleShape)
@@ -237,7 +237,7 @@ fun LensPlayerContent(
                     shadowElevation = 24.dp,
                     modifier =
                         Modifier
-                            .offset(x = (-22).dp)
+                            .offset(x = (-30).dp)
                             .widthIn(max = 264.dp)
                             .fillMaxWidth(0.74f)
                             .aspectRatio(1f)

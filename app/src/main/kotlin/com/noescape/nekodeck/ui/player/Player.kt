@@ -390,7 +390,8 @@ fun BottomSheetPlayer(
         playerDesignStyle == PlayerDesignStyle.V8 ||
             playerDesignStyle == PlayerDesignStyle.V9 ||
             playerDesignStyle == PlayerDesignStyle.V10 ||
-            playerDesignStyle == PlayerDesignStyle.V11
+            playerDesignStyle == PlayerDesignStyle.V11 ||
+            playerDesignStyle == PlayerDesignStyle.V12
     val reduceMotion = LocalAnimationsDisabled.current
     val playerBackground = when {
         playerUsesFixedBackground -> PlayerBackgroundStyle.DEFAULT
@@ -566,6 +567,7 @@ fun BottomSheetPlayer(
         if (playerDesignStyle == PlayerDesignStyle.V9 ||
             playerDesignStyle == PlayerDesignStyle.V10 ||
             playerDesignStyle == PlayerDesignStyle.V11 ||
+            playerDesignStyle == PlayerDesignStyle.V12 ||
             playerBackground == PlayerBackgroundStyle.GRADIENT || playerBackground == PlayerBackgroundStyle.COLORING ||
             playerBackground == PlayerBackgroundStyle.BLUR_GRADIENT ||
             playerBackground == PlayerBackgroundStyle.GLOW ||
@@ -757,7 +759,8 @@ fun BottomSheetPlayer(
     val TextBackgroundColor =
         if (playerDesignStyle == PlayerDesignStyle.V9 ||
             playerDesignStyle == PlayerDesignStyle.V10 ||
-            playerDesignStyle == PlayerDesignStyle.V11
+            playerDesignStyle == PlayerDesignStyle.V11 ||
+            playerDesignStyle == PlayerDesignStyle.V12
         ) {
             dynamicTextColor
         } else if (playerDesignStyle == PlayerDesignStyle.V7 || playerDesignStyle == PlayerDesignStyle.V8) {
@@ -778,7 +781,8 @@ fun BottomSheetPlayer(
     val icBackgroundColor =
         if (playerDesignStyle == PlayerDesignStyle.V9 ||
             playerDesignStyle == PlayerDesignStyle.V10 ||
-            playerDesignStyle == PlayerDesignStyle.V11
+            playerDesignStyle == PlayerDesignStyle.V11 ||
+            playerDesignStyle == PlayerDesignStyle.V12
         ) {
             dynamicBgColor
         } else if (playerDesignStyle == PlayerDesignStyle.V7 || playerDesignStyle == PlayerDesignStyle.V8) {
@@ -1009,7 +1013,8 @@ fun BottomSheetPlayer(
     val dynamicQueuePeekHeight =
         if (playerDesignStyle == PlayerDesignStyle.V5 ||
             playerDesignStyle == PlayerDesignStyle.V10 ||
-            playerDesignStyle == PlayerDesignStyle.V11
+            playerDesignStyle == PlayerDesignStyle.V11 ||
+            playerDesignStyle == PlayerDesignStyle.V12
         ) {
             0.dp
         } else if (playerDesignStyle == PlayerDesignStyle.V9) {
