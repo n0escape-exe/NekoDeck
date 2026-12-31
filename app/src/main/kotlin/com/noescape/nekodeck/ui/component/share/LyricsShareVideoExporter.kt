@@ -169,39 +169,11 @@ object LyricsShareVideoExporter {
 
         val renderer = LensLyricsVideoRenderer(config)
 
-        // Download audio to local cache file first so Transformer never stalls on remote Range/403 issues.
+        // Stream directly via Media3 ranged reads (no slow un-ranged full-file download stall!).
         if (playbackData != null) {
             val trackLenMs = (playbackData.videoDetails?.lengthSeconds?.toLongOrNull() ?: 0L) * 1000L
             val safeEndMs = if (trackLenMs > 0L) minOf(clipEndMs, trackLenMs) else clipEndMs
-            val cleanMime = playbackData.format.mimeType.substringBefore(';').trim().takeIf { it.isNotBlank() }
 
-            onStatus("Downloading audio…")
-            val localAudio =
-                withContext(Dispatchers.IO) {
-                    val audioFile = File(folder, "source_audio.bin")
-                    if (audioFile.exists()) audioFile.delete()
-                    runCatching {
-                        val req =
-                            okhttp3.Request.Builder()
-                                .url(playbackData.streamUrl)
-                                .header("User-Agent", "Mozilla/5.0")
-                                .build()
-                        okHttpClient.newCall(req).execute().use { resp ->
-                            if (!resp.isSuccessful) {
-                                Log.e("LyricsVideoExport", "Audio HTTP ${resp.code}")
-                                return@runCatching null
-                            }
-                            resp.body?.byteStream()?.use { inp ->
-                                audioFile.outputStream().use { out -> inp.copyTo(out) }
-                            }
-                            audioFile.takeIf { it.exists() && it.length() > 1024L }
-                        }
-                    }.onFailure { err ->
-                        Log.e("LyricsVideoExport", "Audio download failed: ${err.message}", err)
-                    }.getOrNull()
-                }
-
-            val audioTarget = if (localAudio != null) Uri.fromFile(localAudio).toString() else playbackData.streamUrl
             onStatus("Rendering video with music…")
             if (runTransform(
                     context = context,
@@ -209,8 +181,8 @@ object LyricsShareVideoExporter {
                     width = width,
                     height = height,
                     durationMs = durationMs,
-                    audioUrl = audioTarget,
-                    audioMimeType = cleanMime,
+                    audioUrl = playbackData.streamUrl,
+                    audioMimeType = null,
                     clipStartMs = clipStartMs,
                     clipEndMs = safeEndMs,
                     overlay = SyncedLensOverlay(renderer, width, height),
@@ -218,10 +190,8 @@ object LyricsShareVideoExporter {
                     onProgress = onProgress,
                 )
             ) {
-                localAudio?.delete()
                 return ExportOutcome(outFile, hasAudio = true)
             }
-            localAudio?.delete()
         }
 
         onStatus("Rendering video (silent)…")
@@ -269,7 +239,9 @@ object LyricsShareVideoExporter {
                 .build()
 
         val sequences = mutableListOf(EditedMediaItemSequence.Builder(videoItem).build())
-        val httpFactory = OkHttpDataSource.Factory(okHttpClient)
+        val httpFactory =
+            OkHttpDataSource.Factory(okHttpClient)
+                .setUserAgent("Mozilla/5.0")
         val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
 
         if (!audioUrl.isNullOrBlank()) {
