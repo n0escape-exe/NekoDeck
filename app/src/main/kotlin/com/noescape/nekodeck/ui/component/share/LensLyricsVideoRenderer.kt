@@ -165,26 +165,32 @@ class LensLyricsVideoRenderer(
         val cardBottom = cardTop + cardH
         val cardRadius = if (config.format == ShareVideoFormat.WIDE) 40f else 36f
 
-        val pulse = 0.92f + 0.08f * sin(elapsedMs * 0.0028f)
-        val primaryGlow = ColorUtils.setAlphaComponent(config.glowColor, (175 * pulse).toInt().coerceIn(0, 225))
-        val secondaryGlow = ColorUtils.setAlphaComponent(config.accentColor, 54)
+        // 2. Animated orbital aurora glow echoing the album cover
+        val orbitT = elapsedMs * 0.00055f
+        val pulse = 0.90f + 0.10f * sin(elapsedMs * 0.0024f)
+        val primaryGlow = ColorUtils.setAlphaComponent(config.glowColor, (185 * pulse).toInt().coerceIn(0, 232))
+        val secondaryGlow = ColorUtils.setAlphaComponent(config.accentColor, (74 * pulse).toInt().coerceIn(0, 120))
+        val glow1X = cardLeft + cardW * (0.18f + 0.10f * sin(orbitT))
+        val glow1Y = cardTop + cardH * (0.14f + 0.08f * kotlin.math.cos(orbitT * 0.85f))
+        val glow2X = cardRight - cardW * (0.14f + 0.11f * kotlin.math.cos(orbitT * 0.7f))
+        val glow2Y = cardBottom - cardH * (0.12f + 0.09f * sin(orbitT * 1.1f))
 
         bgPaint.shader = RadialGradient(
-            cardLeft + cardW * 0.18f,
-            cardTop + cardH * 0.10f,
+            glow1X,
+            glow1Y,
             maxOf(w, h) * 0.68f,
-            intArrayOf(primaryGlow, ColorUtils.setAlphaComponent(config.glowColor, 62), Color.TRANSPARENT),
+            intArrayOf(primaryGlow, ColorUtils.setAlphaComponent(config.glowColor, 68), Color.TRANSPARENT),
             floatArrayOf(0f, 0.44f, 1f),
             Shader.TileMode.CLAMP,
         )
         canvas.drawRect(0f, 0f, w, h, bgPaint)
 
         bgPaint.shader = RadialGradient(
-            cardRight - cardW * 0.12f,
-            cardBottom - cardH * 0.08f,
-            maxOf(w, h) * 0.50f,
-            intArrayOf(secondaryGlow, Color.TRANSPARENT),
-            floatArrayOf(0f, 1f),
+            glow2X,
+            glow2Y,
+            maxOf(w, h) * 0.54f,
+            intArrayOf(secondaryGlow, ColorUtils.setAlphaComponent(config.accentColor, 20), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.52f, 1f),
             Shader.TileMode.CLAMP,
         )
         canvas.drawRect(0f, 0f, w, h, bgPaint)
@@ -242,20 +248,21 @@ class LensLyricsVideoRenderer(
         )
         canvas.drawRect(cardRect, bgPaint)
 
-        // Specular diagonal glass refraction sheen + top edge gloss
+        // Specular drifting diagonal glass refraction sheen
+        val sheenShift = (sin(elapsedMs * 0.0009f) * 0.18f)
         bgPaint.shader = LinearGradient(
-            cardLeft,
+            cardLeft + cardW * sheenShift,
             cardTop,
-            cardRight,
-            cardTop + cardH * 0.62f,
+            cardRight + cardW * sheenShift,
+            cardTop + cardH * 0.68f,
             intArrayOf(
-                Color.argb(34, 255, 255, 255),
-                Color.argb(12, 200, 232, 255),
+                Color.argb(40, 255, 255, 255),
+                Color.argb(16, 178, 228, 255),
                 Color.TRANSPARENT,
-                Color.argb(14, 255, 205, 224),
+                Color.argb(18, 255, 194, 220),
                 Color.TRANSPARENT,
             ),
-            floatArrayOf(0f, 0.22f, 0.48f, 0.74f, 1f),
+            floatArrayOf(0f, 0.24f, 0.48f, 0.72f, 1f),
             Shader.TileMode.CLAMP,
         )
         canvas.drawRect(cardRect, bgPaint)
@@ -310,17 +317,18 @@ class LensLyricsVideoRenderer(
         // Internal layout: generous editorial spacing scaled per aspect ratio
         val isWide = config.format == ShareVideoFormat.WIDE
         val isStory = config.format == ShareVideoFormat.STORY
-        val pad = if (isWide) 62f else 48f
-        val colGap = if (isWide) 58f else 44f
+        val pad = if (isWide) 60f else 46f
+        val colGap = if (isWide) 86f else 68f
         val shelfHeight = cardH * (if (isWide) 0.24f else 0.23f)
         val upperBottom = cardBottom - shelfHeight
 
-        // 4. Upper-left Album Artwork (square rounded frame + soft elevation shadow)
+        // 4. Upper-left Album Artwork + live spinning peeking vinyl disc
         val artMaxH = (upperBottom - cardTop) - pad * 1.9f
         val artSize = minOf(cardW * (if (isWide) 0.34f else 0.375f), artMaxH)
         val artLeft = cardLeft + pad
         val artTop = cardTop + (upperBottom - cardTop - artSize) / 2f
         val artRect = RectF(artLeft, artTop, artLeft + artSize, artTop + artSize)
+        drawSpinningVinyl(canvas, artRect, elapsedMs)
         drawArtwork(canvas, artRect, if (isWide) 28f else 24f)
 
         // 5. Upper-right Metadata, Word-by-Word Lyrics, Refractive Waveform & Transport
@@ -384,7 +392,71 @@ class LensLyricsVideoRenderer(
 
         // 6. Hairline divider + lower Lens shelf
         canvas.drawLine(cardLeft + pad, upperBottom, cardRight - pad, upperBottom, hairlinePaint)
-        drawLowerShelf(canvas, cardLeft + pad, upperBottom, cardRight - pad, cardBottom, progress)
+        drawLowerShelf(canvas, cardLeft + pad, upperBottom, cardRight - pad, cardBottom, progress, elapsedMs)
+    }
+
+    private fun drawSpinningVinyl(canvas: Canvas, artRect: RectF, elapsedMs: Long) {
+        val radius = artRect.height() * 0.44f
+        val cx = artRect.right - radius * 0.56f
+        val cy = artRect.centerY()
+
+        canvas.save()
+        canvas.rotate((elapsedMs * 0.048f) % 360f, cx, cy)
+
+        val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                cx,
+                cy,
+                radius,
+                intArrayOf(
+                    Color.rgb(34, 34, 40),
+                    Color.rgb(10, 10, 13),
+                    Color.rgb(26, 26, 32),
+                    Color.rgb(9, 9, 12),
+                ),
+                floatArrayOf(0f, 0.42f, 0.72f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawCircle(cx, cy, radius, discPaint)
+
+        // Concentric vinyl micro-grooves
+        val groovePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1f
+            color = Color.argb(28, 255, 255, 255)
+        }
+        for (i in 1..6) {
+            canvas.drawCircle(cx, cy, radius * (0.40f + i * 0.088f), groovePaint)
+        }
+
+        // Specular light sheen wedge rotating on the vinyl
+        val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                cx - radius,
+                cy - radius * 0.4f,
+                cx + radius,
+                cy + radius * 0.4f,
+                intArrayOf(Color.TRANSPARENT, Color.argb(38, 255, 255, 255), Color.TRANSPARENT),
+                floatArrayOf(0.28f, 0.50f, 0.72f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawCircle(cx, cy, radius, sheenPaint)
+
+        // Accent center label + spindle hole
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = config.accentColor }
+        canvas.drawCircle(cx, cy, radius * 0.28f, labelPaint)
+        val holePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(10, 9, 12) }
+        canvas.drawCircle(cx, cy, radius * 0.08f, holePaint)
+        canvas.restore()
+
+        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f
+            color = Color.argb(48, 255, 255, 255)
+        }
+        canvas.drawCircle(cx, cy, radius, rimPaint)
     }
 
     private fun drawArtwork(canvas: Canvas, rect: RectF, radius: Float) {
@@ -783,13 +855,20 @@ class LensLyricsVideoRenderer(
         right: Float,
         bottom: Float,
         progress: Float,
+        elapsedMs: Long,
     ) {
         val headerY = top + 30f
+        // Live mini equalizer spectrum beside NekoDeck
+        val eqPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = config.accentColor }
+        for (i in 0..3) {
+            val hBar = 6f + 10f * abs(sin(elapsedMs * 0.008f + i * 1.25f))
+            val bx = left + i * 6.5f
+            rect.set(bx, headerY - 2f - hBar, bx + 3.8f, headerY - 2f)
+            canvas.drawRoundRect(rect, 2f, 2f, eqPaint)
+        }
         shelfLabelPaint.textAlign = Paint.Align.LEFT
-        shelfLabelPaint.color = Color.argb(148, 255, 255, 255)
-        canvas.drawText("NekoDeck", left + 16f, headerY, shelfLabelPaint)
-        val liveDot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = config.accentColor }
-        canvas.drawCircle(left + 5f, headerY - 6f, 4f, liveDot)
+        shelfLabelPaint.color = Color.argb(156, 255, 255, 255)
+        canvas.drawText("NekoDeck", left + 34f, headerY, shelfLabelPaint)
         shelfLabelPaint.textAlign = Paint.Align.RIGHT
         shelfLabelPaint.color = Color.argb(122, 255, 255, 255)
         canvas.drawText("${config.lines.size} lines · ${formatClock(config.durationMs)}", right, headerY, shelfLabelPaint)
