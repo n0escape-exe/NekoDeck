@@ -12,6 +12,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.content.FileProvider
 import androidx.core.content.getSystemService
@@ -158,20 +159,49 @@ object LyricsShareVideoExporter {
                         videoId = config.songId,
                         audioQuality = AudioQuality.AUTO,
                         connectivityManager = cm,
-                    ).getOrNull()
+                    ).onFailure { err ->
+                        Log.e("LyricsVideoExport", "Stream resolve failed: ${err.message}", err)
+                    }.getOrNull()
                 }
             } else {
                 null
             }
 
         val renderer = LensLyricsVideoRenderer(config)
-        val overlay = SyncedLensOverlay(renderer, width, height)
 
-        // First try with audio if available; clamp clipEndMs to actual track duration.
+        // Download audio to local cache file first so Transformer never stalls on remote Range/403 issues.
         if (playbackData != null) {
             val trackLenMs = (playbackData.videoDetails?.lengthSeconds?.toLongOrNull() ?: 0L) * 1000L
             val safeEndMs = if (trackLenMs > 0L) minOf(clipEndMs, trackLenMs) else clipEndMs
             val cleanMime = playbackData.format.mimeType.substringBefore(';').trim().takeIf { it.isNotBlank() }
+
+            onStatus("Downloading audio…")
+            val localAudio =
+                withContext(Dispatchers.IO) {
+                    val audioFile = File(folder, "source_audio.bin")
+                    if (audioFile.exists()) audioFile.delete()
+                    runCatching {
+                        val req =
+                            okhttp3.Request.Builder()
+                                .url(playbackData.streamUrl)
+                                .header("User-Agent", "Mozilla/5.0")
+                                .build()
+                        okHttpClient.newCall(req).execute().use { resp ->
+                            if (!resp.isSuccessful) {
+                                Log.e("LyricsVideoExport", "Audio HTTP ${resp.code}")
+                                return@runCatching null
+                            }
+                            resp.body?.byteStream()?.use { inp ->
+                                audioFile.outputStream().use { out -> inp.copyTo(out) }
+                            }
+                            audioFile.takeIf { it.exists() && it.length() > 1024L }
+                        }
+                    }.onFailure { err ->
+                        Log.e("LyricsVideoExport", "Audio download failed: ${err.message}", err)
+                    }.getOrNull()
+                }
+
+            val audioTarget = if (localAudio != null) Uri.fromFile(localAudio).toString() else playbackData.streamUrl
             onStatus("Rendering video with music…")
             if (runTransform(
                     context = context,
@@ -179,21 +209,23 @@ object LyricsShareVideoExporter {
                     width = width,
                     height = height,
                     durationMs = durationMs,
-                    audioUrl = playbackData.streamUrl,
+                    audioUrl = audioTarget,
                     audioMimeType = cleanMime,
                     clipStartMs = clipStartMs,
                     clipEndMs = safeEndMs,
-                    overlay = overlay,
+                    overlay = SyncedLensOverlay(renderer, width, height),
                     outFile = outFile,
                     onProgress = onProgress,
                 )
             ) {
+                localAudio?.delete()
                 return ExportOutcome(outFile, hasAudio = true)
             }
+            localAudio?.delete()
         }
 
         onStatus("Rendering video (silent)…")
-        if (runTransform(context, basePng, width, height, durationMs, null, null, 0L, 0L, overlay, outFile, onProgress)) {
+        if (runTransform(context, basePng, width, height, durationMs, null, null, 0L, 0L, SyncedLensOverlay(renderer, width, height), outFile, onProgress)) {
             return ExportOutcome(outFile, hasAudio = false)
         }
         return null
@@ -325,6 +357,11 @@ object LyricsShareVideoExporter {
                                     exportResult: ExportResult,
                                     exportException: ExportException,
                                 ) {
+                                    Log.e(
+                                        "LyricsVideoExport",
+                                        "Transform error (${exportException.errorCodeName}): ${exportException.message}",
+                                        exportException,
+                                    )
                                     handler.removeCallbacks(pollProgress)
                                     if (cont.isActive) cont.resume(false)
                                 }

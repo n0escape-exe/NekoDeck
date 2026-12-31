@@ -84,6 +84,7 @@ fun LyricsShareVideoDialog(
     var glowColor by remember { mutableIntStateOf(android.graphics.Color.rgb(185, 48, 24)) }
 
     var isExporting by remember { mutableStateOf(false) }
+    var exportJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var exportProgress by remember { mutableIntStateOf(0) }
     var statusText by remember { mutableStateOf<String?>(null) }
     var lastExportFile by remember { mutableStateOf<File?>(null) }
@@ -164,45 +165,47 @@ fun LyricsShareVideoDialog(
         isExporting = true
         exportProgress = 0
         statusText = "Preparing…"
-        scope.launch {
-            val outcome =
-                LyricsShareVideoExporter.exportVideo(
-                    context = context,
-                    config = config,
-                    clipStartMs = clipWindow.startMs,
-                    clipEndMs = clipWindow.endMs,
-                    includeAudio = includeAudio,
-                    onStatus = { statusText = it },
-                    onProgress = { exportProgress = it },
-                )
-            isExporting = false
-            if (outcome == null) {
-                statusText = null
-                Toast.makeText(context, "Couldn't export video.", Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            val file = outcome.file
-            lastExportFile = file
-            statusText =
-                when {
-                    outcome.hasAudio -> "Ready with music"
-                    includeAudio -> "Ready (audio unavailable — silent)"
-                    else -> "Ready (silent)"
+        exportJob =
+            scope.launch {
+                val outcome =
+                    LyricsShareVideoExporter.exportVideo(
+                        context = context,
+                        config = config,
+                        clipStartMs = clipWindow.startMs,
+                        clipEndMs = clipWindow.endMs,
+                        includeAudio = includeAudio,
+                        onStatus = { statusText = it },
+                        onProgress = { exportProgress = it },
+                    )
+                isExporting = false
+                exportJob = null
+                if (outcome == null) {
+                    statusText = null
+                    Toast.makeText(context, "Couldn't export video.", Toast.LENGTH_SHORT).show()
+                    return@launch
                 }
-            if (saveOnly) {
-                val saved =
-                    withContext(Dispatchers.IO) {
-                        LyricsShareVideoExporter.saveVideoToGallery(context, file, songTitle)
+                val file = outcome.file
+                lastExportFile = file
+                statusText =
+                    when {
+                        outcome.hasAudio -> "Ready with music"
+                        includeAudio -> "Ready (audio unavailable — silent)"
+                        else -> "Ready (silent)"
                     }
-                Toast.makeText(
-                    context,
-                    if (saved) "Saved to Movies/NekoDeck" else "Couldn't save video",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            } else {
-                LyricsShareVideoExporter.shareVideoFile(context, file, songTitle)
+                if (saveOnly) {
+                    val saved =
+                        withContext(Dispatchers.IO) {
+                            LyricsShareVideoExporter.saveVideoToGallery(context, file, songTitle)
+                        }
+                    Toast.makeText(
+                        context,
+                        if (saved) "Saved to Movies/NekoDeck" else "Couldn't save video",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    LyricsShareVideoExporter.shareVideoFile(context, file, songTitle)
+                }
             }
-        }
     }
 
     Dialog(
@@ -374,12 +377,20 @@ fun LyricsShareVideoDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     OutlinedButton(
-                        onClick = { startExport(saveOnly = true) },
-                        enabled = !isExporting,
+                        onClick = {
+                            if (isExporting) {
+                                exportJob?.cancel()
+                                exportJob = null
+                                isExporting = false
+                                statusText = "Cancelled"
+                            } else {
+                                startExport(saveOnly = true)
+                            }
+                        },
                         shape = CircleShape,
                         modifier = Modifier.weight(1f).height(48.dp),
                     ) {
-                        Text("Save", fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Text(if (isExporting) "Cancel" else "Save", fontWeight = FontWeight.SemiBold, color = Color.White)
                     }
                     Button(
                         onClick = { startExport(saveOnly = false) },
