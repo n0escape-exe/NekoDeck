@@ -72,6 +72,7 @@ fun LyricsShareVideoDialog(
     songTitle: String,
     artists: String,
     lines: List<ShareVideoLine>,
+    canvasVideoUrl: String? = null,
     onDismissRequest: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -84,10 +85,15 @@ fun LyricsShareVideoDialog(
     val lockedAlbum = remember { mediaMetadata?.album?.title }
     val lockedArtworkUrl = remember { mediaMetadata?.thumbnailUrl }
     val lockedLines = remember { lines }
+    val lockedCanvasUrl = remember { canvasVideoUrl }
 
     var format by remember { mutableStateOf(ShareVideoFormat.SQUARE) }
+    var cardStyle by remember { mutableStateOf(VideoCardStyle.LENS_GLASS) }
     var includeAudio by remember { mutableStateOf(true) }
+    var useMotionBackdrop by remember { mutableStateOf(!lockedCanvasUrl.isNullOrBlank()) }
     var artworkBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var extractedPeaks by remember { mutableStateOf<FloatArray?>(null) }
+    var previewAudioPlaying by remember { mutableStateOf(false) }
     var accentColor by remember { mutableIntStateOf(android.graphics.Color.rgb(255, 132, 92)) }
     var glowColor by remember { mutableIntStateOf(android.graphics.Color.rgb(185, 48, 24)) }
 
@@ -126,7 +132,7 @@ fun LyricsShareVideoDialog(
     }
 
     val config =
-        remember(lockedSongId, lockedTitle, lockedArtists, lockedAlbum, clipWindow, artworkBitmap, format, accentColor, glowColor) {
+        remember(lockedSongId, lockedTitle, lockedArtists, lockedAlbum, clipWindow, artworkBitmap, format, cardStyle, extractedPeaks, accentColor, glowColor) {
             LensVideoConfig(
                 songId = lockedSongId,
                 title = lockedTitle,
@@ -138,8 +144,55 @@ fun LyricsShareVideoDialog(
                 durationMs = clipWindow.durationMs,
                 accentColor = accentColor,
                 glowColor = glowColor,
+                style = cardStyle,
+                waveformPeaks = extractedPeaks,
             )
         }
+
+    // Optional live audio preview player synced to the dialog clock
+    val previewPlayer = remember {
+        androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
+            repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { previewPlayer.release() }
+    }
+    LaunchedEffect(previewAudioPlaying, isExporting) {
+        if (!previewAudioPlaying || isExporting) {
+            previewPlayer.pause()
+            return@LaunchedEffect
+        }
+        val url = withContext(Dispatchers.IO) {
+            val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return@withContext null
+            com.noescape.nekodeck.utils.YTPlayerUtils.playerResponseForPlayback(
+                videoId = lockedSongId,
+                audioQuality = com.noescape.nekodeck.constants.AudioQuality.AUTO,
+                connectivityManager = cm,
+            ).getOrNull()?.streamUrl
+        }
+        if (url != null) {
+            val item =
+                androidx.media3.common.MediaItem.Builder()
+                    .setUri(url)
+                    .setClippingConfiguration(
+                        androidx.media3.common.MediaItem.ClippingConfiguration.Builder()
+                            .setStartPositionMs(clipWindow.startMs)
+                            .setEndPositionMs(clipWindow.endMs.coerceAtLeast(clipWindow.startMs + 2000L))
+                            .build(),
+                    )
+                    .build()
+            previewPlayer.setMediaItem(item)
+            previewPlayer.prepare()
+            previewPlayer.playWhenReady = true
+            if (extractedPeaks == null) {
+                extractedPeaks = AudioWaveformExtractor.extractPeaks(url, clipWindow.startMs, clipWindow.endMs)
+            }
+        } else {
+            previewAudioPlaying = false
+            Toast.makeText(context, "Preview audio unavailable", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     // Live 60fps looping preview clock so users see the Lens Glass card & karaoke sweep animate smoothly.
     var previewClockMs by remember { mutableLongStateOf(0L) }
@@ -182,6 +235,7 @@ fun LyricsShareVideoDialog(
                         clipStartMs = clipWindow.startMs,
                         clipEndMs = clipWindow.endMs,
                         includeAudio = includeAudio,
+                        canvasVideoUrl = lockedCanvasUrl?.takeIf { useMotionBackdrop },
                         onStatus = { statusText = it },
                         onProgress = { exportProgress = it },
                     )
@@ -301,7 +355,42 @@ fun LyricsShareVideoDialog(
                     )
                 }
 
-                // Format toggle (Square 1:1 exact Pinterest Lens / Story 9:16)
+                // Visual Style Switcher (Lens Glass / Polaroid / Kinetic)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    VideoCardStyle.entries.forEach { candidate ->
+                        val selected = candidate == cardStyle
+                        Box(
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (selected) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+                                    .border(
+                                        width = if (selected) 1.dp else 0.dp,
+                                        color = if (selected) Color.White.copy(alpha = 0.55f) else Color.Transparent,
+                                        shape = RoundedCornerShape(14.dp),
+                                    ).clickable(enabled = !isExporting) {
+                                        if (cardStyle != candidate) {
+                                            cardStyle = candidate
+                                            lastExportFile = null
+                                        }
+                                    }.padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                candidate.label,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) Color.White else Color.White.copy(alpha = 0.68f),
+                            )
+                        }
+                    }
+                }
+
+                // Format toggle (Square 1:1 / Story 9:16 / Wide 16:9)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -329,6 +418,52 @@ fun LyricsShareVideoDialog(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (selected) Color(0xFF0A080A) else Color.White.copy(alpha = 0.80f),
                             )
+                        }
+                    }
+                }
+
+                // Preview audio button + Motion Canvas toggle (if available)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (previewAudioPlaying) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .clickable(enabled = !isExporting) { previewAudioPlaying = !previewAudioPlaying },
+                    ) {
+                        Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                if (previewAudioPlaying) "Stop Audio Preview" else "Preview Audio",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                            )
+                        }
+                    }
+                    if (!lockedCanvasUrl.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (useMotionBackdrop) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f),
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .clickable(enabled = !isExporting) {
+                                        useMotionBackdrop = !useMotionBackdrop
+                                        lastExportFile = null
+                                    },
+                        ) {
+                            Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    if (useMotionBackdrop) "Motion Art: ON" else "Motion Art: OFF",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                )
+                            }
                         }
                     }
                 }

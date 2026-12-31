@@ -24,8 +24,10 @@ import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.GaussianBlur
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
+import androidx.media3.effect.RgbAdjustment
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultAssetLoaderFactory
@@ -125,6 +127,7 @@ object LyricsShareVideoExporter {
         clipStartMs: Long,
         clipEndMs: Long,
         includeAudio: Boolean,
+        canvasVideoUrl: String? = null,
         onStatus: (String) -> Unit = {},
         onProgress: (Int) -> Unit = {},
     ): ExportOutcome? {
@@ -167,17 +170,39 @@ object LyricsShareVideoExporter {
                 null
             }
 
-        val renderer = LensLyricsVideoRenderer(config)
+        // Extract real audio-reactive waveform peaks if not already provided
+        val peaks =
+            if (playbackData != null && config.waveformPeaks == null) {
+                onStatus("Analyzing waveform…")
+                val trackLenMs = (playbackData.videoDetails?.lengthSeconds?.toLongOrNull() ?: 0L) * 1000L
+                val safeEndMs = if (trackLenMs > 0L) minOf(clipEndMs, trackLenMs) else clipEndMs
+                AudioWaveformExtractor.extractPeaks(
+                    url = playbackData.streamUrl,
+                    startMs = clipStartMs,
+                    endMs = safeEndMs,
+                )
+            } else {
+                config.waveformPeaks
+            }
+
+        val hasCanvas = !canvasVideoUrl.isNullOrBlank()
+        val effectiveConfig =
+            config.copy(
+                waveformPeaks = peaks,
+                transparentBackdrop = hasCanvas,
+            )
+        val renderer = LensLyricsVideoRenderer(effectiveConfig)
 
         // Stream directly via Media3 ranged reads (no slow un-ranged full-file download stall!).
         if (playbackData != null) {
             val trackLenMs = (playbackData.videoDetails?.lengthSeconds?.toLongOrNull() ?: 0L) * 1000L
             val safeEndMs = if (trackLenMs > 0L) minOf(clipEndMs, trackLenMs) else clipEndMs
 
-            onStatus("Rendering video with music…")
+            onStatus(if (hasCanvas) "Rendering motion video…" else "Rendering video with music…")
             if (runTransform(
                     context = context,
                     basePng = basePng,
+                    canvasVideoUrl = canvasVideoUrl,
                     width = width,
                     height = height,
                     durationMs = durationMs,
@@ -194,8 +219,10 @@ object LyricsShareVideoExporter {
             }
         }
 
+        // Fall back cleanly to static aurora backdrop without canvas if needed
+        val fallbackRenderer = LensLyricsVideoRenderer(effectiveConfig.copy(transparentBackdrop = false))
         onStatus("Rendering video (silent)…")
-        if (runTransform(context, basePng, width, height, durationMs, null, null, 0L, 0L, SyncedLensOverlay(renderer, width, height), outFile, onProgress)) {
+        if (runTransform(context, basePng, null, width, height, durationMs, null, null, 0L, 0L, SyncedLensOverlay(fallbackRenderer, width, height), outFile, onProgress)) {
             return ExportOutcome(outFile, hasAudio = false)
         }
         return null
@@ -204,6 +231,7 @@ object LyricsShareVideoExporter {
     private suspend fun runTransform(
         context: Context,
         basePng: File,
+        canvasVideoUrl: String?,
         width: Int,
         height: Int,
         durationMs: Long,
@@ -215,30 +243,64 @@ object LyricsShareVideoExporter {
         outFile: File,
         onProgress: (Int) -> Unit,
     ): Boolean {
-        val videoItem =
-            EditedMediaItem.Builder(
-                MediaItem.Builder()
-                    .setUri(Uri.fromFile(basePng))
-                    .setMimeType(MimeTypes.IMAGE_PNG)
-                    .setImageDurationMs(durationMs)
-                    .build(),
-            )
-                .setFrameRate(FRAME_RATE)
-                .setEffects(
-                    Effects(
-                        emptyList(),
-                        listOf(
-                            Presentation.createForWidthAndHeight(
-                                width,
-                                height,
-                                Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
+        val videoSequence =
+            if (!canvasVideoUrl.isNullOrBlank()) {
+                val canvasItem =
+                    EditedMediaItem.Builder(MediaItem.fromUri(canvasVideoUrl))
+                        .setFrameRate(FRAME_RATE)
+                        .setRemoveAudio(true)
+                        .setEffects(
+                            Effects(
+                                emptyList(),
+                                listOf(
+                                    Presentation.createForWidthAndHeight(
+                                        (width / 4) and 1.inv(),
+                                        (height / 4) and 1.inv(),
+                                        Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
+                                    ),
+                                    GaussianBlur(10f),
+                                    Presentation.createForWidthAndHeight(
+                                        width,
+                                        height,
+                                        Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
+                                    ),
+                                    RgbAdjustment.Builder()
+                                        .setRedScale(0.45f)
+                                        .setGreenScale(0.45f)
+                                        .setBlueScale(0.45f)
+                                        .build(),
+                                ),
                             ),
-                        ),
-                    ),
-                )
-                .build()
+                        )
+                        .build()
+                EditedMediaItemSequence.Builder(canvasItem).setIsLooping(true).build()
+            } else {
+                val videoItem =
+                    EditedMediaItem.Builder(
+                        MediaItem.Builder()
+                            .setUri(Uri.fromFile(basePng))
+                            .setMimeType(MimeTypes.IMAGE_PNG)
+                            .setImageDurationMs(durationMs)
+                            .build(),
+                    )
+                        .setFrameRate(FRAME_RATE)
+                        .setEffects(
+                            Effects(
+                                emptyList(),
+                                listOf(
+                                    Presentation.createForWidthAndHeight(
+                                        width,
+                                        height,
+                                        Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
+                                    ),
+                                ),
+                            ),
+                        )
+                        .build()
+                EditedMediaItemSequence.Builder(videoItem).build()
+            }
 
-        val sequences = mutableListOf(EditedMediaItemSequence.Builder(videoItem).build())
+        val sequences = mutableListOf(videoSequence)
         val httpFactory =
             OkHttpDataSource.Factory(okHttpClient)
                 .setUserAgent("Mozilla/5.0")

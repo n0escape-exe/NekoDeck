@@ -37,6 +37,12 @@ data class ShareVideoLine(
     val endMs: Long?,
 )
 
+enum class VideoCardStyle(val label: String) {
+    LENS_GLASS("Lens Glass"),
+    POLAROID("Polaroid"),
+    KINETIC("Kinetic"),
+}
+
 data class LensVideoConfig(
     val songId: String,
     val title: String,
@@ -48,6 +54,9 @@ data class LensVideoConfig(
     val durationMs: Long,
     val accentColor: Int,
     val glowColor: Int,
+    val style: VideoCardStyle = VideoCardStyle.LENS_GLASS,
+    val waveformPeaks: FloatArray? = null,
+    val transparentBackdrop: Boolean = false,
 )
 
 /**
@@ -62,7 +71,8 @@ class LensLyricsVideoRenderer(
     val height: Int = config.format.height
 
     private val barCount = 48
-    private val barHeights: FloatArray = generateWaveform(config.songId.hashCode(), barCount)
+    private val barHeights: FloatArray =
+        config.waveformPeaks?.takeIf { it.size == barCount } ?: generateWaveform(config.songId.hashCode(), barCount)
     private val bokehSeeds: FloatArray = generateBokeh(config.songId.hashCode(), 18)
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -153,8 +163,25 @@ class LensLyricsVideoRenderer(
         val dur = config.durationMs.coerceAtLeast(1L)
         val progress = (elapsedMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
 
-        // 1. Deep near-black canvas
-        canvas.drawColor(Color.rgb(6, 4, 5))
+        // Dispatch alternate visual presets cleanly
+        when (config.style) {
+            VideoCardStyle.POLAROID -> {
+                renderPolaroid(canvas, w, h, elapsedMs, progress, dur)
+                return
+            }
+            VideoCardStyle.KINETIC -> {
+                renderKinetic(canvas, w, h, elapsedMs, progress, dur)
+                return
+            }
+            VideoCardStyle.LENS_GLASS -> Unit
+        }
+
+        // 1. Deep near-black canvas (or transparent when a Canvas motion video sits underneath)
+        if (config.transparentBackdrop) {
+            canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+        } else {
+            canvas.drawColor(Color.rgb(6, 4, 5))
+        }
 
         // 2. Ambient radial glow echoing album cover (upper-left hero glow + subtle right balance)
         val cardW =
@@ -422,6 +449,196 @@ class LensLyricsVideoRenderer(
         // 6. Hairline divider + lower Lens shelf
         canvas.drawLine(cardLeft + pad, upperBottom, cardRight - pad, upperBottom, hairlinePaint)
         drawLowerShelf(canvas, cardLeft + pad, upperBottom, cardRight - pad, cardBottom, progress, elapsedMs)
+    }
+
+    private fun renderPolaroid(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        elapsedMs: Long,
+        progress: Float,
+        dur: Long,
+    ) {
+        if (config.transparentBackdrop) {
+            canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+        } else {
+            canvas.drawColor(Color.rgb(10, 9, 12))
+            bgPaint.shader = RadialGradient(
+                w * 0.5f,
+                h * 0.36f,
+                maxOf(w, h) * 0.72f,
+                intArrayOf(ColorUtils.setAlphaComponent(config.glowColor, 155), Color.TRANSPARENT),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawRect(0f, 0f, w, h, bgPaint)
+        }
+
+        val frameW = minOf(w * 0.70f, h * 0.56f)
+        val frameH = frameW * 1.24f
+        val left = (w - frameW) / 2f
+        val top = (h - frameH) / 2f - h * 0.02f
+        val right = left + frameW
+        val bottom = top + frameH
+
+        // Subtle tilted Polaroid sleeve
+        canvas.save()
+        canvas.rotate(-2.2f + 1.2f * sin(elapsedMs * 0.0007f), w / 2f, h / 2f)
+
+        val artSize = frameW - 60f
+        val artRect = RectF(left + 30f, top + 30f, left + 30f + artSize, top + 30f + artSize)
+        drawSpinningVinyl(canvas, artRect, elapsedMs)
+
+        // Matte cream-frosted Polaroid border
+        rect.set(left, top, right, bottom)
+        tempPaint.color = Color.rgb(245, 241, 234)
+        canvas.drawRoundRect(rect, 22f, 22f, tempPaint)
+        drawArtwork(canvas, artRect, 14f)
+
+        // Editorial dark caption inside lower Polaroid lip
+        val capLeft = left + 34f
+        val capW = frameW - 68f
+        titlePaint.color = Color.rgb(18, 16, 20)
+        titlePaint.textSize = (frameW * 0.056f).coerceIn(28f, 44f)
+        val tText = TextUtils.ellipsize(config.title, titlePaint, capW, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(tText, capLeft, artRect.bottom + 54f, titlePaint)
+        titlePaint.color = Color.WHITE
+
+        artistPaint.color = Color.rgb(92, 86, 94)
+        artistPaint.textSize = (frameW * 0.036f).coerceIn(18f, 28f)
+        val aText = TextUtils.ellipsize(config.artist, artistPaint, capW, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(aText, capLeft, artRect.bottom + 88f, artistPaint)
+        artistPaint.color = Color.argb(168, 255, 255, 255)
+
+        // Slim dark progress hairline inside Polaroid lip
+        val barTop = bottom - 28f
+        tempPaint.color = Color.argb(40, 20, 18, 22)
+        rect.set(capLeft, barTop, capLeft + capW, barTop + 5f)
+        canvas.drawRoundRect(rect, 3f, 3f, tempPaint)
+        tempPaint.color = Color.rgb(18, 16, 20)
+        rect.set(capLeft, barTop, capLeft + capW * progress, barTop + 5f)
+        canvas.drawRoundRect(rect, 3f, 3f, tempPaint)
+        canvas.restore()
+
+        // Active single-line word-by-word lyric cleanly beneath the Polaroid
+        val lyricTop = bottom + 42f
+        val lyricH = (h - lyricTop - 36f).coerceAtLeast(60f)
+        drawLyricsStage(canvas, w * 0.12f, lyricTop, w * 0.76f, lyricH, elapsedMs)
+    }
+
+    private fun renderKinetic(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        elapsedMs: Long,
+        progress: Float,
+        dur: Long,
+    ) {
+        if (config.transparentBackdrop) {
+            canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+        } else {
+            canvas.drawColor(Color.rgb(6, 5, 8))
+            // Bold ambient cover wash
+            bgPaint.shader = RadialGradient(
+                w * 0.5f,
+                h * 0.48f,
+                maxOf(w, h) * 0.78f,
+                intArrayOf(
+                    ColorUtils.setAlphaComponent(config.glowColor, 200),
+                    ColorUtils.setAlphaComponent(config.accentColor, 64),
+                    Color.rgb(6, 5, 8),
+                ),
+                floatArrayOf(0f, 0.48f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawRect(0f, 0f, w, h, bgPaint)
+        }
+
+        // Giant centered word-by-word kinetic typography
+        val lines = config.lines
+        if (lines.isNotEmpty()) {
+            val activeIdx = activeLineIndex(lines, elapsedMs)
+            val line = lines[activeIdx]
+            val words = line.text.trim().split(whitespaceRegex).filter { it.isNotBlank() }
+            if (words.isNotEmpty()) {
+                val lineStart = line.startMs ?: (activeIdx * (dur / lines.size.coerceAtLeast(1)))
+                val lineEnd = line.endMs ?: (lineStart + (dur / lines.size.coerceAtLeast(1)).coerceAtLeast(1400L))
+                val lineProg = ((elapsedMs - lineStart).toFloat() / (lineEnd - lineStart).coerceAtLeast(450L)).coerceIn(0f, 1f)
+                val size = if (config.format == ShareVideoFormat.WIDE) 82f else 68f
+                wordPaint.textSize = size
+                wordGlowPaint.textSize = size
+                val maxW = w * 0.80f
+                val spaceW = wordPaint.measureText(" ")
+                val rows = mutableListOf<MutableList<Pair<Int, String>>>(mutableListOf())
+                var rw = 0f
+                words.forEachIndexed { idx, wText ->
+                    val ww = wordPaint.measureText(wText)
+                    if (rw > 0f && rw + ww > maxW && rows.size < 3) {
+                        rows += mutableListOf()
+                        rw = 0f
+                    }
+                    rows.last() += idx to wText
+                    rw += ww + spaceW
+                }
+                val rowH = size * 1.24f
+                val totalH = rows.size * rowH
+                val startY = (h - totalH) / 2f + size * 0.7f
+                val totalChars = words.sumOf { it.length.coerceAtLeast(1) }.coerceAtLeast(1)
+                var charCursor = 0
+                val enterRaw = (lineProg * 5.2f).coerceIn(0f, 1f)
+                val enterEased = 1f - (1f - enterRaw) * (1f - enterRaw) * (1f - enterRaw)
+                val lift = (1f - enterEased) * 20f
+                val alphaScale = 0.3f + 0.7f * enterEased
+
+                for ((rIdx, rWords) in rows.withIndex()) {
+                    val lineWidth = rWords.sumOf { wordPaint.measureText(it.second).toDouble() }.toFloat() + spaceW * (rWords.size - 1).coerceAtLeast(0)
+                    var cx = (w - lineWidth) / 2f
+                    val baseY = startY + rIdx * rowH + lift
+                    for ((_, wText) in rWords) {
+                        val wLen = wText.length.coerceAtLeast(1)
+                        val sf = charCursor.toFloat() / totalChars
+                        val ef = (charCursor + wLen).toFloat() / totalChars
+                        charCursor += wLen
+                        val wp = ((lineProg - sf) / (ef - sf).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                        val singing = lineProg in sf..ef
+                        val sung = lineProg > ef
+                        val y = baseY - (if (singing) 6f * sin(wp * Math.PI).toFloat() else 0f)
+                        if (singing) {
+                            wordGlowPaint.alpha = (110 * sin(wp * Math.PI).toFloat() * alphaScale).toInt().coerceIn(0, 140)
+                            canvas.drawText(wText, cx, y + 2f, wordGlowPaint)
+                        }
+                        val a = when {
+                            sung -> 255f
+                            singing -> 130f + 125f * wp
+                            else -> 68f
+                        }
+                        wordPaint.color = Color.argb((a * alphaScale).toInt().coerceIn(0, 255), 255, 255, 255)
+                        canvas.drawText(wText, cx, y, wordPaint)
+                        cx += wordPaint.measureText(wText) + spaceW
+                    }
+                }
+            }
+        }
+
+        // Minimal bottom track chip & refractive hairline progress bar
+        val footY = h - (if (config.format == ShareVideoFormat.STORY) 130f else 82f)
+        val thumbSize = 62f
+        val thumbRect = RectF(w * 0.08f, footY - thumbSize / 2f, w * 0.08f + thumbSize, footY + thumbSize / 2f)
+        drawArtwork(canvas, thumbRect, 14f)
+        titlePaint.textSize = 28f
+        canvas.drawText(TextUtils.ellipsize(config.title, titlePaint, w * 0.6f, TextUtils.TruncateAt.END).toString(), thumbRect.right + 20f, footY - 4f, titlePaint)
+        artistPaint.textSize = 22f
+        canvas.drawText(TextUtils.ellipsize(config.artist, artistPaint, w * 0.6f, TextUtils.TruncateAt.END).toString(), thumbRect.right + 20f, footY + 24f, artistPaint)
+
+        val barLeft = w * 0.08f
+        val barRight = w * 0.92f
+        val barY = footY + 50f
+        tempPaint.color = Color.argb(46, 255, 255, 255)
+        rect.set(barLeft, barY, barRight, barY + 6f)
+        canvas.drawRoundRect(rect, 3f, 3f, tempPaint)
+        tempPaint.color = Color.WHITE
+        rect.set(barLeft, barY, barLeft + (barRight - barLeft) * progress, barY + 6f)
+        canvas.drawRoundRect(rect, 3f, 3f, tempPaint)
     }
 
     private fun drawSpinningVinyl(canvas: Canvas, artRect: RectF, elapsedMs: Long) {

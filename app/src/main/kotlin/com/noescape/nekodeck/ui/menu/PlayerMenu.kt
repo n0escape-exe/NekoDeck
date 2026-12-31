@@ -218,6 +218,23 @@ fun PlayerMenu(
             }
         }
 
+    var showShareVideoDialog by remember { mutableStateOf(false) }
+    var quickVideoLines by remember {
+        mutableStateOf<List<com.noescape.nekodeck.ui.component.share.ShareVideoLine>>(emptyList())
+    }
+    if (showShareVideoDialog) {
+        com.noescape.nekodeck.ui.component.share.LyricsShareVideoDialog(
+            mediaMetadata = mediaMetadata,
+            songTitle = mediaMetadata.title,
+            artists = mediaMetadata.artists.joinToString { it.name },
+            lines = quickVideoLines,
+            onDismissRequest = {
+                showShareVideoDialog = false
+                onDismiss()
+            },
+        )
+    }
+
     var showChoosePlaylistDialog by rememberSaveable {
         mutableStateOf(false)
     }
@@ -673,6 +690,65 @@ fun PlayerMenu(
                                                 )
                                             }
                                         }
+                                    },
+                                ),
+                            )
+                            add(
+                                NewAction(
+                                    icon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.lyrics),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(28.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                    text = "Share video",
+                                    onClick = {
+                                        val posMs = playerConnection.player.currentPosition.coerceAtLeast(0L)
+                                        val raw = currentLyrics?.lyrics.orEmpty()
+                                        val parsed =
+                                            when {
+                                                com.noescape.nekodeck.lyrics.LyricsUtils.isTtml(raw) ->
+                                                    com.noescape.nekodeck.lyrics.LyricsUtils.parseTtml(raw)
+                                                raw.contains('[') ->
+                                                    com.noescape.nekodeck.lyrics.LyricsUtils.parseLyrics(raw)
+                                                else ->
+                                                    raw.lines()
+                                                        .map { it.trim() }
+                                                        .filter { it.isNotEmpty() && !it.startsWith("<") }
+                                                        .map { com.noescape.nekodeck.lyrics.LyricsEntry(time = -1L, text = it) }
+                                            }.filter { it.text.isNotBlank() }
+                                        val activeIdx = parsed.indexOfLast { it.time >= 0L && it.time <= posMs + 300L }.coerceAtLeast(0)
+                                        val slice =
+                                            if (parsed.isNotEmpty()) {
+                                                val endIdx = (activeIdx + 5).coerceAtMost(parsed.lastIndex)
+                                                parsed.subList(activeIdx, endIdx + 1)
+                                            } else {
+                                                emptyList()
+                                            }
+                                        quickVideoLines =
+                                            if (slice.isNotEmpty()) {
+                                                slice.mapIndexed { idx, entry ->
+                                                    val nextTime = slice.getOrNull(idx + 1)?.time
+                                                    val s = entry.time.takeIf { it >= 0L }
+                                                    val e = nextTime?.takeIf { s != null && it > s }
+                                                    com.noescape.nekodeck.ui.component.share.ShareVideoLine(
+                                                        text = entry.text,
+                                                        startMs = s,
+                                                        endMs = e,
+                                                    )
+                                                }
+                                            } else {
+                                                listOf(
+                                                    com.noescape.nekodeck.ui.component.share.ShareVideoLine(
+                                                        text = mediaMetadata.title,
+                                                        startMs = posMs,
+                                                        endMs = posMs + 12_000L,
+                                                    ),
+                                                )
+                                            }
+                                        showShareVideoDialog = true
                                     },
                                 ),
                             )

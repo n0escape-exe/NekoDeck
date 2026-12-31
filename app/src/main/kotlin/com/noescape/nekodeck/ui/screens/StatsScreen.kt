@@ -154,6 +154,7 @@ fun StatsScreen(
 
     val screenState by viewModel.screenState.collectAsStateWithLifecycle()
     val isYearPickerOpen by viewModel.yearPickerOpen.collectAsStateWithLifecycle()
+    var showReplayVideoDialog by remember { mutableStateOf(false) }
 
     val data =
         when (val state = screenState) {
@@ -286,6 +287,15 @@ fun StatsScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = { showReplayVideoDialog = true },
+                        onLongClick = {},
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.share),
+                            contentDescription = "Share Replay Video",
+                        )
+                    }
                     IconButton(
                         onClick = viewModel::showYearPicker,
                         onLongClick = {},
@@ -625,7 +635,31 @@ fun StatsScreen(
                 }
             }
 
-            if (isYearPickerOpen) {
+            if (showReplayVideoDialog) {
+        val replayTracks =
+            mostPlayedSongsStats.take(5).map { st ->
+                val song = songsById[st.id]
+                com.noescape.nekodeck.ui.component.share.ReplayTrackItem(
+                    title = song?.song?.title ?: st.title,
+                    artist = song?.artists?.joinToString { it.name }.orEmpty(),
+                    playCount = st.songCountListened,
+                )
+            }
+        val replayData =
+            com.noescape.nekodeck.ui.component.share.ReplayStatsData(
+                periodLabel = selectedOption.name.replace('_', ' '),
+                totalMinutes = (listeningSummary.totalTimeListened / 60_000L).coerceAtLeast(1L),
+                totalPlays = listeningSummary.totalPlayCount,
+                topArtist = mostPlayedArtists.firstOrNull()?.artist?.name.orEmpty(),
+                topTracks = replayTracks,
+            )
+        com.noescape.nekodeck.ui.component.share.ReplayVideoDialog(
+            data = replayData,
+            onDismissRequest = { showReplayVideoDialog = false },
+        )
+    }
+
+    if (isYearPickerOpen) {
                 StatsYearPickerDialog(
                     availableYears = availableYears,
                     selectedYear = currentDate.year,
